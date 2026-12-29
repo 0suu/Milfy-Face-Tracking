@@ -164,6 +164,47 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
+        public void TongueWidthOnlyOffsetsLipXOnTheBuildCopy()
+        {
+            var source = new Mesh { vertices = new[] { Vector3.left, Vector3.right, Vector3.zero, Vector3.down } };
+            var body = avatar.VisemeSkinnedMesh;
+            try
+            {
+                source.AddBlendShapeFrame("tongue_2", 100, new[] { Vector3.left, Vector3.one, Vector3.right, Vector3.left * 0.75f }, null, null);
+                source.AddBlendShapeFrame("tongue_position_up", 100, new[] { Vector3.zero, Vector3.zero, Vector3.up, Vector3.zero }, null, null);
+                body.sharedMesh = source;
+                body.SetBlendShapeWeight(0, 15);
+                NativeFacePlugin.AddTongueWidthCorrection(avatar);
+                NativeFacePlugin.AddTongueWidthCorrection(avatar);
+                Assert.AreNotSame(source, body.sharedMesh);
+                Assert.AreEqual(2, source.blendShapeCount);
+                Assert.AreEqual(3, body.sharedMesh.blendShapeCount);
+                Assert.AreEqual(15, body.GetBlendShapeWeight(0));
+                var correction = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == "MilfyFT_TongueMouthWidth");
+                Assert.AreEqual(NativeFace.FaceSet, correction.weightBlendSetName);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape, correction.targetMode);
+                Assert.AreEqual("0.35 * clamp((TongueOut - 0.1) / 0.9, 0, 1) * clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.1) / 0.45, 0, 1)", correction.customExpression);
+                var delta = new Vector3[4];
+                body.sharedMesh.GetBlendShapeFrameVertices(body.sharedMesh.GetBlendShapeIndex(correction.targetBlendshapeName), 0, delta, null, null);
+                CollectionAssert.AreEqual(new[] { Vector3.right, Vector3.left, Vector3.zero, Vector3.zero }, delta);
+            }
+            finally
+            {
+                if (body.sharedMesh != source && body.sharedMesh != mesh) Object.DestroyImmediate(body.sharedMesh);
+                body.sharedMesh = mesh;
+                Object.DestroyImmediate(source);
+            }
+        }
+
+        [Test]
+        public void SkipWidthCorrectionOnOlderAvatarsWithoutStockTongueTracking()
+        {
+            avatar.faceTrackingParameterBehaviors.RemoveAll(b => b.targetBlendshapeName == "tongue_2");
+            NativeFacePlugin.AddTongueWidthCorrection(avatar);
+            Assert.AreSame(mesh, avatar.VisemeSkinnedMesh.sharedMesh);
+        }
+
+        [Test]
         public void PuckerAndSpeechUseOnlyTheRoomLeftByTheStrongestFunnelInput()
         {
             const string strongest = "max(max(LipFunnelUpperLeft, LipFunnelUpperRight), max(LipFunnelLowerLeft, LipFunnelLowerRight))";
