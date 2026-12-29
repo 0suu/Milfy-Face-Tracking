@@ -158,6 +158,21 @@ namespace Suu.MilfyFT.Tests
                 Assert.AreEqual("min(1 - JawOpen + MouthClosed, (0.45 - TongueOut) / 0.35)", Expression(shape));
         }
 
+        [TestCase("Left", "Right")]
+        [TestCase("Right", "Left")]
+        public void TongueMakesRoomOnTheSameSideWithoutAddingToLipTracking(string side, string opposite)
+        {
+            string name = "MouthLowerDown" + side;
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            CollectionAssert.Contains(face.faceTrackingBlendshapeNames, name);
+            var limit = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == name);
+            Assert.AreEqual(NativeFace.FaceSet, limit.weightBlendSetName);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMin, limit.targetMode);
+            StringAssert.Contains("1 - JawOpen + MouthClosed", limit.customExpression);
+            StringAssert.Contains("TongueOut - 0.4", limit.customExpression);
+            StringAssert.Contains($"max(0, (Tongue{side} - Tongue{opposite})", limit.customExpression);
+        }
+
         [TestCase("Left", "Right", 0, -1)]
         [TestCase("Right", "Left", 0, 1)]
         [TestCase("Up", "Down", 2, 1)]

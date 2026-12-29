@@ -60,9 +60,16 @@ namespace Suu.MilfyFT.Editor
 
             // Bend the tip only during the final third, after it has passed through the lips.
             const string tip = "clamp((TongueOut - 0.7) / 0.3, 0, 1)";
+            const string lowerLip = "0.32 * clamp(1 - JawOpen + MouthClosed, 0, 1) * clamp((TongueOut - 0.4) / 0.6, 0, 1)";
             foreach (var (direction, opposite) in new[] { ("Left", "Right"), ("Right", "Left"), ("Up", "Down"), ("Down", "Up") })
-                Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + direction,
-                    $"(Tongue{direction} - Tongue{opposite}) * {tip}");
+            {
+                string bend = $"(Tongue{direction} - Tongue{opposite}) * {tip}";
+                Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + direction, bend);
+                // Make room on the same side without adding to an already lowered lip.
+                if (direction is "Left" or "Right")
+                    Behavior(FaceSet, Target.LimitBlendshapeMin, "MouthLowerDown" + direction,
+                        $"{lowerLip} + 0.36 * max(0, {bend})");
+            }
 
             // At 25% the tip rests just behind the lower teeth. The next frames lift, extend, then bend it.
             Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", "0.25 + 0.75 * max(0, (TongueOut - 0.1) / 0.9)");
