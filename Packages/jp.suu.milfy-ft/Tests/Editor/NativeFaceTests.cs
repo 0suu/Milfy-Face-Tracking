@@ -126,6 +126,27 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
+        public void TongueStaysBroadAcrossTheLipLineAndTip()
+        {
+            var frames = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single().GetBlendShape("TongueOut").m_UnityBlendShapeData.m_Frames;
+
+            // Symmetric vertex pairs on Milfy v1.5.0. Check the width change before jaw and mouth_narrow.
+            float WidthChange(int frame, int left, int right)
+            {
+                var f = frames[frame];
+                return f.m_DeltaVertices[f.m_VertexIndices.IndexOf(right)].x -
+                       f.m_DeltaVertices[f.m_VertexIndices.IndexOf(left)].x;
+            }
+            for (int frame = 1; frame <= 3; frame++)
+            {
+                Assert.That(WidthChange(frame, 4167, 4399), Is.InRange(-0.0025f, 0.001f));
+                Assert.That(WidthChange(frame, 4176, 4408), Is.InRange(-0.0025f, 0.003f));
+            }
+            Assert.That(WidthChange(3, 4188, 4420), Is.InRange(0.001f, 0.0035f));
+        }
+
+        [Test]
         public void ClosingAndSpeakingRespectTheTrackedJawOpening()
         {
             string Expression(string shape) => avatar.faceTrackingParameterBehaviors
