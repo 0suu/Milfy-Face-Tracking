@@ -97,17 +97,20 @@ namespace Suu.MilfyFT.Tests
             var data = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
                 .m_MeshDataList.Single().GetBlendShape("TongueOut");
             var frames = data.m_UnityBlendShapeData.m_Frames;
-            Assert.AreEqual(3, frames.Length);
-            Assert.AreEqual(3, data.m_FbxBlendShapeData.m_Frames.Length);
+            Assert.AreEqual(4, frames.Length);
+            Assert.AreEqual(4, data.m_FbxBlendShapeData.m_Frames.Length);
             for (int i = 0; i < frames.Length; i++)
             {
-                Assert.AreEqual(100f * (i + 1) / 3, frames[i].m_FrameWeight, 0.001);
+                Assert.AreEqual(100f * (i + 1) / 4, frames[i].m_FrameWeight, 0.001);
                 Assert.AreEqual(frames[i].m_VertexIndices.Count, frames[i].m_DeltaVertices.Count);
             }
             // Milfy's mesh has +Z up and -Y forward.
-            Assert.Greater(frames[0].m_DeltaVertices.Max(v => v.z), 0.003f);
-            Assert.Greater(frames[0].m_DeltaVertices.Min(v => v.y), -0.003f);
-            Assert.Less(frames[2].m_DeltaVertices.Min(v => v.y), -0.012f);
+            var rest = frames[0].m_DeltaVertices;
+            Assert.IsTrue(rest.All(v => v.x == 0 && v.z == 0 && v.y > 0));
+            Assert.AreEqual(0.0027f, rest.Max(v => v.y), 0.00001f);
+            Assert.Greater(frames[1].m_DeltaVertices.Max(v => v.z), 0.003f);
+            Assert.Greater(frames[1].m_DeltaVertices.Min(v => v.y), -0.003f);
+            Assert.That(frames[3].m_DeltaVertices.Min(v => v.y), Is.InRange(-0.017f, -0.012f));
 
             var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
             Assert.IsEmpty(face.faceTrackingBlendshapeNames[(int)Key.TongueOut]);
@@ -120,6 +123,18 @@ namespace Suu.MilfyFT.Tests
                 Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax, limit.targetMode);
                 StringAssert.Contains("TongueOut", limit.customExpression);
             }
+        }
+
+        [Test]
+        public void ClosingAndSpeakingRespectTheTrackedJawOpening()
+        {
+            string Expression(string shape) => avatar.faceTrackingParameterBehaviors
+                .Single(b => b.targetBlendshapeName == shape).customExpression;
+            Assert.AreEqual("clamp((TongueOut - 0.1) * 1.6, 0, 0.32)", Expression("JawOpen"));
+            Assert.AreEqual("JawOpen - " + Expression("JawOpen"), Expression("MouthClosed"));
+            Assert.AreEqual("0.25 + 0.75 * max(0, (TongueOut - 0.1) / 0.9)", Expression("TongueOut"));
+            foreach (var shape in avatar.VisemeBlendShapes.Append("LipFunnel"))
+                Assert.AreEqual("min(1 - JawOpen + MouthClosed, (0.45 - TongueOut) / 0.35)", Expression(shape));
         }
 
         [TestCase("Left", "Right", 0, -1)]

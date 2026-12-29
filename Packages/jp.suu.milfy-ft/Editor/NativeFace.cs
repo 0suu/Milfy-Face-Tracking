@@ -64,16 +64,19 @@ namespace Suu.MilfyFT.Editor
                 Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + direction,
                     $"(Tongue{direction} - Tongue{opposite}) * {tip}");
 
-            // The first third raises the tongue behind the teeth. Leave small idle inputs alone.
-            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", "(TongueOut - 0.1) / 0.9");
-            // MouthClosed reverses JawOpen on Milfy. Make room without adding to an already open jaw.
-            Behavior(FaceSet, Target.LimitBlendshapeMin, "JawOpen", "clamp((TongueOut - 0.1) * 1.6, 0, 0.32)");
-            Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed",
-                "max(0, JawOpen - 0.32) + clamp((0.3 - TongueOut) * 5, 0, 1)");
+            // At 25% the tip rests just behind the lower teeth. The next frames lift, extend, then bend it.
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", "0.25 + 0.75 * max(0, (TongueOut - 0.1) / 0.9)");
+            // On Milfy, MouthClosed is the inverse of JawOpen. The SDK clamps both limits to [0, 1].
+            // Share the ramp so a closing mouth cannot cancel the first part of the opening.
+            const string opening = "clamp((TongueOut - 0.1) * 1.6, 0, 0.32)";
+            Behavior(FaceSet, Target.LimitBlendshapeMin, "JawOpen", opening);
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed", $"JawOpen - {opening}");
 
-            // Audio shapes and pursed lips also displace the tongue and teeth.
-            foreach (string shape in avatar.VisemeBlendShapes.Distinct().Concat(new[] { "LipFunnel", "LipPucker" }))
-                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "(0.45 - TongueOut) / 0.35");
+            // Visemes and LipFunnel also lower the tongue. Leave only the opening the jaw hasn't used.
+            const string lipLimit = "(0.45 - TongueOut) / 0.35";
+            foreach (string shape in avatar.VisemeBlendShapes.Append("LipFunnel").Distinct())
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, $"min(1 - JawOpen + MouthClosed, {lipLimit})");
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipPucker", lipLimit);
             foreach (string shape in new[] { "MouthLeft", "MouthRight", "JawLeft", "JawRight", "JawForward" })
                 Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "max(0.35, 1.1 - TongueOut)");
 
