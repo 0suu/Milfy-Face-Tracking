@@ -21,6 +21,9 @@ namespace Suu.MilfyFT.Editor
         internal const string FaceSet = "Milfy FT Full";
         internal const string VoiceSet = "Milfy FT Voice";
 
+        internal const string TongueAmount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
+        internal const string JawOpening = "clamp(JawOpen - MouthClosed, 0, 1)";
+
         internal static bool ValidVisemes(Avatar avatar)
         {
             var mesh = avatar.VisemeSkinnedMesh.sharedMesh;
@@ -60,8 +63,8 @@ namespace Suu.MilfyFT.Editor
 
             // The stock poses include teeth, jaw and lips. Crossfade the tracked jaw out once,
             // even if the tracker is sending both JawOpen and MouthClosed.
-            const string amount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
-            const string jaw = "clamp(JawOpen - MouthClosed, 0, 1)";
+            const string amount = TongueAmount;
+            const string jaw = JawOpening;
             const string closed = "clamp(1 - 4 * " + jaw + ", 0, 1)";
             const string wide = "clamp((" + jaw + " - 0.25) / 0.75, 0, 1)";
             Behavior(FaceSet, Target.LimitBlendshapeMax, "JawOpen", $"JawOpen * (1 - {amount})");

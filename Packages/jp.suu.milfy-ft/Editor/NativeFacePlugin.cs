@@ -34,6 +34,7 @@ namespace Suu.MilfyFT.Editor
                         var controllers = context.Extension<AnimatorServicesContext>().ControllerContext;
                         var fx = controllers.Controllers[Avatar.AnimLayerType.FX];
                         Install(fx, controllers.GetAllControllers(), avatar);
+                        AddTongueWidthCorrection(avatar);
                     }));
         }
 
@@ -115,6 +116,47 @@ namespace Suu.MilfyFT.Editor
                 var state = State(voice, enabled ? "On" : "Off", Flag(NativeFace.Voice, enabled));
                 SetWeights(state, WeightFor(NativeFace.VoiceSet, enabled));
             }
+        }
+
+        internal static void AddTongueWidthCorrection(Avatar avatar)
+        {
+            const string correction = "MilfyFT_TongueMouthWidth";
+            var body = avatar.VisemeSkinnedMesh;
+            var source = body.sharedMesh;
+            if (!avatar.faceTrackingParameterBehaviors.Any(b => b.weightBlendSetName == NativeFace.FaceSet &&
+                    b.targetMode == Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape && b.targetBlendshapeName == "tongue_2") ||
+                source.GetBlendShapeIndex(correction) >= 0) return;
+
+            int pose = source.GetBlendShapeIndex("tongue_2");
+            int lift = source.GetBlendShapeIndex("tongue_position_up");
+            if (pose < 0 || lift < 0) return;
+
+            // Milfy's tongue lift isolates the tongue. Undo only the lateral spread of the lips.
+            var delta = new Vector3[source.vertexCount];
+            var tongue = new Vector3[source.vertexCount];
+            source.GetBlendShapeFrameVertices(pose, 0, delta, null, null);
+            source.GetBlendShapeFrameVertices(lift, 0, tongue, null, null);
+            // Only the outer quarter of the spread is at the corners. Keep the inner lip clear.
+            float peak = delta.Max(v => Mathf.Abs(v.x));
+            for (int i = 0; i < delta.Length; i++)
+            {
+                float x = delta[i].x;
+                float corner = Mathf.InverseLerp(0.75f * peak, peak, Mathf.Abs(x));
+                delta[i] = tongue[i].sqrMagnitude > 0 ? Vector3.zero : Vector3.left * (Mathf.Sign(x) * peak * corner);
+            }
+
+            var mesh = UnityEngine.Object.Instantiate(source);
+            mesh.name = source.name;
+            mesh.AddBlendShapeFrame(correction, 100, delta, null, null);
+            ObjectRegistry.RegisterReplacedObject(source, mesh);
+            body.sharedMesh = mesh;
+            avatar.faceTrackingParameterBehaviors.Add(new Avatar.FaceTrackingParameterBehavior
+            {
+                targetMode = Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape,
+                targetBlendshapeName = correction, weightBlendSetName = NativeFace.FaceSet,
+                combineMode = Avatar.ParameterBehaviorCombineMode.Custom,
+                customExpression = $"0.35 * {NativeFace.TongueAmount} * clamp(({NativeFace.JawOpening} - 0.1) / 0.45, 0, 1)"
+            });
         }
 
         private static bool CollectShapes(VirtualMotion motion, string path, HashSet<string> shapes)
