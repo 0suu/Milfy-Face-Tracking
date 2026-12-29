@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using nadena.dev.ndmf;
+using nadena.dev.ndmf.animator;
+using nadena.dev.ndmf.fluent;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using VRC.SDK3.Avatars.Components;
+using VRC.SDKBase;
+using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
+using Weight = VRC.SDKBase.VRC_AnimatorFaceTrackingBlendshapesSet;
+
+[assembly: ExportsPlugin(typeof(Suu.MilfyFT.Editor.NativeFacePlugin))]
+
+namespace Suu.MilfyFT.Editor
+{
+    internal sealed class NativeFacePlugin : Plugin<NativeFacePlugin>
+    {
+        public override string QualifiedName => "jp.suu.milfy-ft.native";
+        public override string DisplayName => "Milfy FT";
+        private const string EyeInput = "UserEyeTracking";
+
+        protected override void Configure()
+        {
+            InPhase(BuildPhase.Transforming)
+                .WithRequiredExtension(typeof(AnimatorServicesContext), sequence => sequence
+                    .AfterPlugin("nadena.dev.modular-avatar")
+                    .Run("Separate tracked features from gestures", context =>
+                    {
+                        var avatar = context.AvatarRootObject.GetComponent<Avatar>();
+                        if (!IsConfigured(avatar)) return;
+                        var controllers = context.Extension<AnimatorServicesContext>().ControllerContext;
+                        var fx = controllers.Controllers[Avatar.AnimLayerType.FX];
+                        Install(fx, controllers.GetAllControllers(), avatar);
+                    }));
+        }
+
+        internal static bool IsConfigured(Avatar avatar)
+        {
+            if (!avatar || !avatar.enableFaceTracking) return false;
+            var sets = avatar.faceTrackingBlendshapesSetList.Select(s => s.setName).ToHashSet();
+            return sets.Contains(NativeFace.EyesSet) && sets.Contains(NativeFace.FaceSet) && sets.Contains(NativeFace.VoiceSet);
+        }
+
+        internal static void Install(VirtualAnimatorController fx, IEnumerable<VirtualAnimatorController> controllers, Avatar avatar)
+        {
+            var body = avatar.VisemeSkinnedMesh;
+            if (!body || !body.sharedMesh || !avatar.faceTrackingMeshes.Contains(body))
+                throw new InvalidOperationException("Milfy FTのFace TrackingとVisemeに同じBodyを指定してください。");
+            string path = AnimationUtility.CalculateTransformPath(body.transform, avatar.transform);
+            var eyes = VirtualClip.Create("Milfy FT Eye Mask");
+            var mouth = VirtualClip.Create("Milfy FT Mouth Mask");
+            var shapes = new HashSet<string> { "eye_blink_1", "mouth_Λ" };
+            foreach (var controller in controllers)
+            foreach (var node in controller.AllReachableNodes())
+            {
+                var behaviors = node switch
+                {
+                    VirtualState state => state.Behaviours,
+                    VirtualStateMachine machine => machine.Behaviours,
+                    _ => null
+                };
+                if (behaviors == null) continue;
+                bool facial = node is VirtualState { Motion: { } motion } && CollectShapes(motion, path, shapes);
+                foreach (var control in behaviors.OfType<VRCAnimatorTrackingControl>())
+                {
+                    // Only the mode layer owns gaze, including after idle and AFK transitions.
+                    control.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.NoChange;
+                    if (facial && control.trackingHead == VRC_AnimatorTrackingControl.TrackingType.NoChange)
+                        control.trackingMouth = VRC_AnimatorTrackingControl.TrackingType.NoChange;
+                }
+            }
+            // Never strip original motions. At weight zero the gesture layers work normally.
+            foreach (string name in shapes)
+            {
+                int index = body.sharedMesh.GetBlendShapeIndex(name);
+                if (index < 0) continue;
+                float value = name == "mouth_Λ" ? 0 : body.GetBlendShapeWeight(index);
+                var clip = IsEyeMovement(name) ? eyes : mouth;
+                clip.SetFloatCurve(path, typeof(SkinnedMeshRenderer), "blendShape." + name, AnimationCurve.Constant(0, 1, value));
+            }
+
+            // Match Milfy's Write Defaults setting so releasing a gesture restores the original face.
+            var eyeMask = Mask(fx, eyes);
+            var mouthMask = Mask(fx, mouth);
+            fx.SetParameter(NativeFace.Mode, new AnimatorControllerParameter
+            {
+                name = NativeFace.Mode, type = AnimatorControllerParameterType.Int, defaultInt = NativeFace.Full
+            });
+            fx.SetParameter(NativeFace.Voice, new AnimatorControllerParameter
+            {
+                name = NativeFace.Voice, type = AnimatorControllerParameterType.Bool, defaultBool = true
+            });
+            fx.SetParameter(EyeInput, new AnimatorControllerParameter { name = EyeInput, type = AnimatorControllerParameterType.Bool });
+            var modes = fx.AddLayer(LayerPriority.Default, "Milfy FT Mode").StateMachine;
+            // When a selected toggle is pressed again, VRChat writes zero. Treat it like Off.
+            foreach (int mode in new[] { NativeFace.Full, NativeFace.EyesOnly })
+            foreach (bool input in new[] { false, true })
+            {
+                var state = State(modes, (mode == NativeFace.Full ? "Full" : "Eyes") + (input ? "" : " (no eye data)"),
+                    Mode(AnimatorConditionMode.Equals, mode), Flag(EyeInput, input));
+                Tracking(state, eyeMask, mouthMask, true, mode == NativeFace.Full, input);
+            }
+            var off = State(modes, "Off", Mode(AnimatorConditionMode.NotEqual, NativeFace.Full),
+                Mode(AnimatorConditionMode.NotEqual, NativeFace.EyesOnly));
+            Tracking(off, eyeMask, mouthMask, false, false, false);
+
+            var voice = fx.AddLayer(LayerPriority.Default, NativeFace.VoiceSet).StateMachine;
+            foreach (bool enabled in new[] { true, false })
+            {
+                var state = State(voice, enabled ? "On" : "Off", Flag(NativeFace.Voice, enabled));
+                SetWeights(state, WeightFor(NativeFace.VoiceSet, enabled));
+            }
+        }
+
+        private static bool CollectShapes(VirtualMotion motion, string path, HashSet<string> shapes)
+        {
+            bool facial = false;
+            foreach (var clip in motion.AllReachableNodes().OfType<VirtualClip>())
+            foreach (var binding in clip.GetFloatCurveBindings())
+            {
+                if (binding.type != typeof(SkinnedMeshRenderer) || binding.path != path ||
+                    !binding.propertyName.StartsWith("blendShape.", StringComparison.Ordinal)) continue;
+                string name = binding.propertyName.Substring("blendShape.".Length);
+                if (!IsEyeMovement(name) && !IsFullFaceMovement(name)) continue;
+                shapes.Add(name);
+                facial = true;
+            }
+            return facial;
+        }
+
+        private static VirtualLayer Mask(VirtualAnimatorController fx, VirtualClip clip)
+        {
+            var layer = fx.AddLayer(new LayerPriority(2000), clip.Name);
+            var state = layer.StateMachine.AddState("Neutral", clip);
+            state.WriteDefaultValues = true;
+            layer.StateMachine.DefaultState = state;
+            return layer;
+        }
+
+        private static AnimatorCondition Mode(AnimatorConditionMode comparison, int mode) =>
+            new AnimatorCondition { parameter = NativeFace.Mode, mode = comparison, threshold = mode };
+
+        private static AnimatorCondition Flag(string name, bool value) => new AnimatorCondition
+        {
+            parameter = name, mode = value ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot
+        };
+
+        private static VirtualState State(VirtualStateMachine machine, string name, params AnimatorCondition[] conditions)
+        {
+            var state = machine.AddState(name);
+            state.WriteDefaultValues = true;
+            machine.DefaultState ??= state;
+            var transition = VirtualStateTransition.Create();
+            transition.SetDestination(state);
+            transition.CanTransitionToSelf = false;
+            transition.Duration = 0;
+            transition.ExitTime = null;
+            transition.Conditions = transition.Conditions.AddRange(conditions);
+            machine.AnyStateTransitions = machine.AnyStateTransitions.Add(transition);
+            return state;
+        }
+
+        private static void Tracking(VirtualState state, VirtualLayer eyes, VirtualLayer mouth, bool active, bool full, bool eyeInput)
+        {
+            SetWeights(state, WeightFor(NativeFace.EyesSet, eyeInput), WeightFor(NativeFace.FaceSet, full));
+            var tracking = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            tracking.trackingEyes = active ? VRC_AnimatorTrackingControl.TrackingType.Tracking
+                                           : VRC_AnimatorTrackingControl.TrackingType.Animation;
+            state.Behaviours = state.Behaviours.Add(tracking);
+            LayerWeight(eyes, active);
+            LayerWeight(mouth, full);
+
+            void LayerWeight(VirtualLayer layer, bool enabled)
+            {
+                var control = ScriptableObject.CreateInstance<VRCAnimatorLayerControl>();
+                control.playable = VRC_AnimatorLayerControl.BlendableLayer.FX;
+                control.layer = layer.VirtualLayerIndex;
+                control.goalWeight = enabled ? 1 : 0;
+                control.blendDuration = 0;
+                state.Behaviours = state.Behaviours.Add(control);
+            }
+        }
+
+        private static Weight.BlendSet WeightFor(string name, bool enabled) => new Weight.BlendSet
+        {
+            type = Weight.SourceType.Value, blendshapesSetName = name, weight = enabled ? 1 : 0, lerpSpeed = 0
+        };
+
+        private static void SetWeights(VirtualState state, params Weight.BlendSet[] weights)
+        {
+            var set = ScriptableObject.CreateInstance<VRCAnimatorFaceTrackingBlendshapesSet>();
+            set.blendSets = weights.ToList();
+            state.Behaviours = state.Behaviours.Add(set);
+        }
+
+        internal static bool IsEyeMovement(string s) => s switch
+        {
+            "eye_shiitake" or "eye_uruuru" or "eye_heart" or "eye_guruguru" or "eye_white" or "eye_deadeye" => false,
+            "はちゅ目" or "eye_op_type_1_zito" or "pupil_up" or "pupil_down" or "vrc.blink" or "vrc.looking_up" or "vrc.looking_down" or "まばたき" or "なごみ" or "笑い" or "はぅ" or "びっくり" or "じと目" or "ｷﾘｯ" => true,
+            _ => s.StartsWith("ウィンク", StringComparison.Ordinal) || s.StartsWith("ｳｨﾝｸ", StringComparison.Ordinal) ||
+                 (s.StartsWith("eye_", StringComparison.Ordinal) && !s.StartsWith("eye_op_", StringComparison.Ordinal)) ||
+                 s.StartsWith("eyelid_", StringComparison.Ordinal) || s.StartsWith("lower_eyelid_", StringComparison.Ordinal) ||
+                 s.StartsWith("Eye", StringComparison.Ordinal)
+        };
+
+        private static bool IsFullFaceMovement(string s) => s switch
+        {
+            "あ" or "い" or "う" or "え" or "お" or "Λ" or "▲" or "ワ" or "ω" or "ω□" or "□" or "はんっ！" or "ん" or
+            "ぺろっ" or "にやり" or "にっこり" or "口角上げ" or "口角下げ" or "口横広げ" or "真面目" or "困る" or
+            "にこり" or "怒り" or "上" or "下" => true,
+            _ => s.StartsWith("mouth_", StringComparison.Ordinal) || s.StartsWith("tongue_", StringComparison.Ordinal) ||
+                 s.StartsWith("eyebrow_", StringComparison.Ordinal) || s.StartsWith("face_cheek_puku", StringComparison.Ordinal) ||
+                 s.StartsWith("vrc.v_", StringComparison.Ordinal) || s.StartsWith("Jaw", StringComparison.Ordinal) ||
+                 s.StartsWith("Mouth", StringComparison.Ordinal) || s.StartsWith("Lip", StringComparison.Ordinal) ||
+                 s.StartsWith("Brow", StringComparison.Ordinal) || s.StartsWith("Cheek", StringComparison.Ordinal) || s == "TongueOut"
+        };
+    }
+}

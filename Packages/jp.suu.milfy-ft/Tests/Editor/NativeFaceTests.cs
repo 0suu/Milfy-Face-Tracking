@@ -1,0 +1,232 @@
+using System;
+using System.Linq;
+using nadena.dev.ndmf.animator;
+using NUnit.Framework;
+using Suu.MilfyFT.Editor;
+using Triturbo.BlendShapeShare.BlendShapeData;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using VRC.SDK3.Avatars.Components;
+using VRC.SDKBase;
+using Object = UnityEngine.Object;
+using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
+using Tracking = VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType;
+using Key = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingKey;
+
+namespace Suu.MilfyFT.Tests
+{
+    public sealed class NativeFaceTests
+    {
+        private Avatar avatar;
+        private Mesh mesh;
+        private VirtualAnimatorController fx;
+        private string[] shapes;
+
+        [SetUp]
+        public void Setup()
+        {
+            avatar = new GameObject("Avatar").AddComponent<Avatar>();
+            var body = new GameObject("Body").AddComponent<SkinnedMeshRenderer>();
+            body.transform.SetParent(avatar.transform);
+            avatar.VisemeSkinnedMesh = body;
+            avatar.VisemeBlendShapes = Enumerable.Range(0, 15).Select(i => "vrc.v_" + i).ToArray();
+            shapes = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single().m_ShapeNames.ToArray();
+            mesh = new Mesh { name = "Body", vertices = new[] { Vector3.zero } };
+            foreach (string name in shapes.Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "tongue_2", "eyebrow_sad",
+                "eye_wink_1_L", "eye_blink_2", "eye_blink_1", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右",
+                "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1" }))
+                mesh.AddBlendShapeFrame(name, 100, new[] { Vector3.up }, null, null);
+            body.sharedMesh = mesh;
+            body.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_Λ"), 70);
+            NativeFace.Configure(avatar);
+            fx = VirtualAnimatorController.Create(new CloneContext(GenericPlatformAnimatorBindings.Instance));
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (fx != null)
+            {
+                var nodes = fx.AllReachableNodes().ToList();
+                var behaviors = nodes.OfType<VirtualState>().SelectMany(s => s.Behaviours)
+                    .Concat(nodes.OfType<VirtualStateMachine>().SelectMany(m => m.Behaviours));
+                foreach (var behavior in behaviors) Object.DestroyImmediate(behavior);
+            }
+            if (avatar) Object.DestroyImmediate(avatar.gameObject);
+            if (mesh) Object.DestroyImmediate(mesh);
+        }
+
+        [Test]
+        public void NativeSetsCoverDistributedShapesWithoutDoublingSharedBrow()
+        {
+            Assert.IsTrue(avatar.enableFaceTracking && avatar.useAllTrackingKeys);
+            Assert.AreEqual(Avatar.EyelidType.FaceTracking, avatar.customEyeLookSettings.eyelidType);
+            Assert.AreEqual(Avatar.CustomEyeLookSettings.EyeGazeMode.Both, avatar.customEyeLookSettings.eyeGazeMode);
+            Assert.AreEqual(Avatar.VisemeDampenMode.DampenVisemes, avatar.visemeDampenMode);
+            Assert.AreEqual(VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShapeFaceTracking, avatar.lipSync);
+            var sets = avatar.faceTrackingBlendshapesSetList;
+            var eyes = sets.Single(s => s.setName == NativeFace.EyesSet);
+            var face = sets.Single(s => s.setName == NativeFace.FaceSet);
+            var voice = sets.Single(s => s.setName == NativeFace.VoiceSet);
+            Assert.AreEqual(0, eyes.setWeight);
+            Assert.AreEqual("EyeClosedLeft", eyes.faceTrackingBlendshapeNames[(int)Key.EyeClosedLeft]);
+            Assert.AreEqual("EyeWideRight", eyes.faceTrackingBlendshapeNames[(int)Key.EyeWideRight]);
+            Assert.AreEqual("MouthSmileLeft", face.faceTrackingBlendshapeNames[(int)Key.MouthCornerPullLeft]);
+            Assert.AreEqual("LipFunnel", face.faceTrackingBlendshapeNames[(int)Key.LipFunnelLowerRight]);
+            CollectionAssert.AreEqual(avatar.VisemeBlendShapes, voice.visemeBlendshapeNames);
+            Assert.IsTrue(eyes.faceTrackingBlendshapeNames.Where(s => s != "").All(s => s.StartsWith("Eye")));
+            Assert.IsFalse(face.faceTrackingBlendshapeNames.Any(s => s.StartsWith("Eye")));
+            Assert.IsTrue(avatar.faceTrackingParameterBehaviors.All(b => b.weightBlendSetName == NativeFace.EyesSet));
+            var outputs = sets.SelectMany(s => s.faceTrackingBlendshapeNames).Where(s => s != "")
+                .Concat(avatar.faceTrackingParameterBehaviors.Select(b => b.targetBlendshapeName)).Distinct();
+            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }), outputs);
+        }
+
+        [Test]
+        public void MixedGestureRetainsDecorationsAndOriginalMouthMotion()
+        {
+            var gesture = VirtualClip.Create("Wink with sparkle");
+            var state = fx.AddLayer(LayerPriority.Default, "Hands").StateMachine.AddState("Gesture", gesture);
+            var tracking = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            tracking.trackingMouth = tracking.trackingEyes = Tracking.Animation;
+            tracking.trackingLeftHand = Tracking.Tracking;
+            state.Behaviours = state.Behaviours.Add(tracking);
+            var eyes = new[] { "eye_wink_1_L", "eye_blink_2", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右", "EyeClosedRight" };
+            var decorations = new[] { "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1" };
+            var mouth = new[] { "mouth_a_1", "mouth_Λ", "tongue_2", "eyebrow_sad" };
+            foreach (string name in eyes.Concat(decorations).Concat(mouth))
+                gesture.SetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape." + name, AnimationCurve.Linear(0, 0, 1, 100));
+            gesture.SetFloatCurve("Other", typeof(SkinnedMeshRenderer), "blendShape.eye_blink_2", AnimationCurve.Constant(0, 1, 50));
+
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual(Tracking.NoChange, tracking.trackingEyes);
+            Assert.AreEqual(Tracking.NoChange, tracking.trackingMouth);
+            Assert.AreEqual(Tracking.Tracking, tracking.trackingLeftHand);
+            Assert.IsTrue(gesture.GetFloatCurveBindings().Any(b => b.path == "Other"));
+            CollectionAssert.AreEquivalent(eyes.Concat(decorations).Concat(mouth).Select(s => "blendShape." + s),
+                gesture.GetFloatCurveBindings().Where(b => b.path == "Body").Select(b => b.propertyName));
+            var eyeClip = Mask("Eye");
+            CollectionAssert.AreEquivalent(eyes.Append("eye_blink_1").Select(s => "blendShape." + s),
+                eyeClip.GetFloatCurveBindings().Select(b => b.propertyName));
+            var clip = Mask("Mouth");
+            CollectionAssert.AreEquivalent(mouth.Select(s => "blendShape." + s), clip.GetFloatCurveBindings().Select(b => b.propertyName));
+            Assert.IsTrue(clip.GetFloatCurveBindings().All(b => clip.GetFloatCurve(b).Evaluate(0) == 0));
+            Assert.AreEqual(100, gesture.GetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.mouth_a_1").Evaluate(1));
+        }
+
+        private VirtualClip Mask(string part) => (VirtualClip)fx.Layers.Single(l => l.Name == "Milfy FT " + part + " Mask")
+            .StateMachine.DefaultState.Motion;
+
+        [Test]
+        public void OnlyProcessMilfySetsAndTargetTheConfiguredBody()
+        {
+            Assert.IsTrue(NativeFacePlugin.IsConfigured(avatar));
+            var extra = new GameObject("Extra").AddComponent<SkinnedMeshRenderer>();
+            extra.transform.SetParent(avatar.transform);
+            avatar.faceTrackingMeshes.Insert(0, extra);
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual("Body", Mask("Eye").GetFloatCurveBindings().Single().path);
+            avatar.faceTrackingBlendshapesSetList.RemoveAll(s => s.setName != NativeFace.FaceSet);
+            Assert.IsFalse(NativeFacePlugin.IsConfigured(avatar));
+        }
+
+        [Test]
+        public void IdleAndAfkCannotOverrideModeButRetainBodyControls()
+        {
+            var machine = fx.AddLayer(LayerPriority.Default, "Original").StateMachine;
+            var idle = machine.AddState("Idle");
+            var restore = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            restore.trackingEyes = restore.trackingHead = restore.trackingMouth = Tracking.Tracking;
+            idle.Behaviours = idle.Behaviours.Add(restore);
+            var afk = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            afk.trackingEyes = afk.trackingHead = afk.trackingMouth = Tracking.Animation;
+            machine.Behaviours = machine.Behaviours.Add(afk);
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual(Tracking.NoChange, restore.trackingEyes);
+            Assert.AreEqual(Tracking.NoChange, afk.trackingEyes);
+            Assert.AreEqual(Tracking.Tracking, restore.trackingHead);
+            Assert.AreEqual(Tracking.Tracking, restore.trackingMouth);
+            Assert.AreEqual(Tracking.Animation, afk.trackingHead);
+            Assert.AreEqual(Tracking.Animation, afk.trackingMouth);
+        }
+
+        [Test]
+        public void RejectInvalidVisemesBeforeMeshGeneration()
+        {
+            var original = avatar.VisemeBlendShapes;
+            Assert.IsTrue(NativeFace.ValidVisemes(avatar));
+            foreach (var invalid in new[] { null, original.Take(14).ToArray(), original.Append("extra").ToArray(),
+                         original.Take(14).Append("").ToArray(), original.Take(14).Append("missing").ToArray() })
+            {
+                avatar.VisemeBlendShapes = invalid;
+                Assert.IsFalse(NativeFace.ValidVisemes(avatar));
+            }
+        }
+
+        [TestCase("eye_wink_2_L", true)]
+        [TestCase("ウィンク２右", true)]
+        [TestCase("ｳｨﾝｸ２右", true)]
+        [TestCase("eye_〇〇", true)]
+        [TestCase("はちゅ目", true)]
+        [TestCase("眼鏡", false)]
+        [TestCase("eye_shiitake", false)]
+        [TestCase("highlight_1_star", false)]
+        public void DistinguishEyeMovementFromDecoration(string name, bool movement)
+        {
+            Assert.AreEqual(movement, NativeFacePlugin.IsEyeMovement(name));
+        }
+
+        [Test]
+        public void AllModesWithAndWithoutEyeDataAndVoice()
+        {
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual(AnimatorControllerParameterType.Int, fx.Parameters[NativeFace.Mode].type);
+            Assert.AreEqual(AnimatorControllerParameterType.Bool, fx.Parameters[NativeFace.Voice].type);
+            Assert.IsTrue(fx.AllReachableNodes().OfType<VirtualState>().All(s => s.WriteDefaultValues),
+                "Mixing Write Defaults leaves partial gesture values on Milfy after releasing the hand.");
+            foreach (var t in fx.Layers.SelectMany(l => l.StateMachine.AnyStateTransitions))
+            {
+                Assert.AreEqual(0, t.Duration);
+                Assert.IsNull(t.ExitTime);
+                Assert.IsFalse(t.CanTransitionToSelf);
+            }
+            foreach (int mode in new[] { 0, 1, 2, 3 })
+            foreach (bool input in new[] { false, true })
+            foreach (bool voice in new[] { false, true })
+            {
+                bool Match(AnimatorCondition c)
+                {
+                    if (c.parameter == NativeFace.Mode)
+                    {
+                        Assert.That(c.mode, Is.EqualTo(AnimatorConditionMode.Equals).Or.EqualTo(AnimatorConditionMode.NotEqual));
+                        return c.mode == AnimatorConditionMode.Equals ? mode == c.threshold : mode != c.threshold;
+                    }
+                    Assert.That(c.mode, Is.EqualTo(AnimatorConditionMode.If).Or.EqualTo(AnimatorConditionMode.IfNot));
+                    Assert.That(c.parameter, Is.EqualTo("UserEyeTracking").Or.EqualTo(NativeFace.Voice));
+                    var flag = c.parameter == "UserEyeTracking" ? input : voice;
+                    return c.mode == AnimatorConditionMode.If ? flag : !flag;
+                }
+                VirtualState Current(string layer) => fx.Layers.Single(l => l.Name == layer).StateMachine
+                    .AnyStateTransitions.Single(t => t.Conditions.All(Match)).DestinationState;
+
+                var state = Current("Milfy FT Mode");
+                bool active = mode == 1 || mode == 2;
+                var tracking = state.Behaviours.OfType<VRCAnimatorTrackingControl>().Single();
+                Assert.AreEqual(active ? Tracking.Tracking : Tracking.Animation, tracking.trackingEyes);
+                Assert.AreEqual(Tracking.NoChange, tracking.trackingMouth);
+                var sets = state.Behaviours.Concat(Current(NativeFace.VoiceSet).Behaviours)
+                    .OfType<VRCAnimatorFaceTrackingBlendshapesSet>().SelectMany(s => s.blendSets)
+                    .ToDictionary(s => s.blendshapesSetName, s => s.weight);
+                Assert.AreEqual(active && input ? 1 : 0, sets[NativeFace.EyesSet]);
+                Assert.AreEqual(mode == 1 ? 1 : 0, sets[NativeFace.FaceSet]);
+                Assert.AreEqual(voice ? 1 : 0, sets[NativeFace.VoiceSet]);
+                var weights = state.Behaviours.OfType<VRCAnimatorLayerControl>()
+                    .ToDictionary(c => fx.Layers.Single(l => l.VirtualLayerIndex == c.layer).Name, c => c.goalWeight);
+                Assert.AreEqual(active ? 1 : 0, weights["Milfy FT Eye Mask"]);
+                Assert.AreEqual(mode == 1 ? 1 : 0, weights["Milfy FT Mouth Mask"]);
+            }
+        }
+    }
+}
