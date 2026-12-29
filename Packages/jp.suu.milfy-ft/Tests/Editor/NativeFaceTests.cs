@@ -326,8 +326,40 @@ namespace Suu.MilfyFT.Tests
                 eyeClip.GetFloatCurveBindings().Select(b => b.propertyName));
             var clip = Mask("Mouth");
             CollectionAssert.AreEquivalent(mouth.Select(s => "blendShape." + s), clip.GetFloatCurveBindings().Select(b => b.propertyName));
-            Assert.IsTrue(clip.GetFloatCurveBindings().All(b => clip.GetFloatCurve(b).Evaluate(0) == 0));
+            Assert.IsTrue(clip.GetFloatCurveBindings().All(b => clip.GetFloatCurve(b).Evaluate(1) == 0));
+            var rest = clip.GetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.mouth_Λ");
+            Assert.AreEqual(70, rest.Evaluate(0));
+            Assert.AreEqual(35, rest.Evaluate(0.5f), 0.001f);
             Assert.AreEqual(100, gesture.GetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.mouth_a_1").Evaluate(1));
+        }
+
+        [Test]
+        public void CustomMouthFadesWithoutGesturesAndPreservesProportions()
+        {
+            var body = avatar.VisemeSkinnedMesh;
+            body.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_Λ"), 27);
+            body.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_a_1"), 15);
+            body.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_wide_L"), 30);
+            var gesture = VirtualClip.Create("Stretch");
+            fx.AddLayer(LayerPriority.Default, "Hands").StateMachine.AddState("Stretch", gesture);
+            gesture.SetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.mouth_wide_L", AnimationCurve.Constant(0, 1, 95));
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            AnimationCurve Curve(string name) => Mask("Mouth").GetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape." + name);
+            Assert.AreEqual(27, Curve("mouth_Λ").Evaluate(0));
+            Assert.AreEqual(15, Curve("mouth_a_1").Evaluate(0));
+            Assert.AreEqual(0, Curve("mouth_a_1").Evaluate(1));
+            Assert.AreEqual(30, Curve("mouth_wide_L").Evaluate(1));
+            Assert.AreEqual(27, body.GetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_Λ")));
+        }
+
+        [Test]
+        public void EmptyMouthDoesNotAddActivityParameters()
+        {
+            avatar.VisemeSkinnedMesh.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_Λ"), 0);
+            int count = avatar.faceTrackingParameterBehaviors.Count;
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual(count, avatar.faceTrackingParameterBehaviors.Count);
+            Assert.IsNull(fx.Layers.Single(l => l.Name == "Milfy FT Mouth Mask").StateMachine.DefaultState.TimeParameter);
         }
 
         private VirtualClip Mask(string part) => (VirtualClip)fx.Layers.Single(l => l.Name == "Milfy FT " + part + " Mask")
@@ -445,6 +477,17 @@ namespace Suu.MilfyFT.Tests
                 }
                 VirtualState Current(string layer) => fx.Layers.Single(l => l.Name == layer).StateMachine
                     .AnyStateTransitions.Single(t => t.Conditions.All(Match)).DestinationState;
+
+                var mouth = Current("Milfy FT Mouth Mask");
+                Assert.AreSame(Mask("Mouth"), mouth.Motion);
+                Assert.AreEqual(AnimatorControllerParameterType.Float, fx.Parameters[mouth.TimeParameter].type);
+                var activity = avatar.faceTrackingParameterBehaviors.Single(b => b.outputParameterName == mouth.TimeParameter);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ForwardToAnimator, activity.targetMode);
+                StringAssert.Contains("JawOpen - MouthClosed", activity.customExpression);
+                StringAssert.Contains("MouthCornerPullRight", activity.customExpression);
+                StringAssert.DoesNotContain("Viseme_sil", activity.customExpression);
+                Assert.AreEqual(voice, activity.customExpression.Contains("Viseme_aa"));
+                Assert.LessOrEqual(activity.customExpression.Length, 1024);
 
                 var state = Current("Milfy FT Mode");
                 bool active = mode == 1 || mode == 2;

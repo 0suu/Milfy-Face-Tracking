@@ -53,7 +53,13 @@ namespace Suu.MilfyFT.Editor
             string path = AnimationUtility.CalculateTransformPath(body.transform, avatar.transform);
             var eyes = VirtualClip.Create("Milfy FT Eye Mask");
             var mouth = VirtualClip.Create("Milfy FT Mouth Mask");
-            var shapes = new HashSet<string> { "eye_blink_1", "mouth_Λ" };
+            var shapes = new HashSet<string> { "eye_blink_1" };
+            // A customized resting pose may never appear in any gesture clip.
+            for (int i = 0; i < body.sharedMesh.blendShapeCount; i++)
+            {
+                string name = body.sharedMesh.GetBlendShapeName(i);
+                if (IsMouthPose(name) && body.GetBlendShapeWeight(i) != 0) shapes.Add(name);
+            }
             foreach (var controller in controllers)
             foreach (var node in controller.AllReachableNodes())
             {
@@ -76,18 +82,21 @@ namespace Suu.MilfyFT.Editor
                 }
             }
             // Never strip original motions. At weight zero the gesture layers work normally.
+            bool hasRestPose = false;
             foreach (string name in shapes)
             {
                 int index = body.sharedMesh.GetBlendShapeIndex(name);
                 if (index < 0) continue;
-                float value = name == "mouth_Λ" ? 0 : body.GetBlendShapeWeight(index);
+                float value = body.GetBlendShapeWeight(index);
+                bool fade = value != 0 && IsMouthPose(name);
+                hasRestPose |= fade;
                 var clip = IsEyeMovement(name) ? eyes : mouth;
-                clip.SetFloatCurve(path, typeof(SkinnedMeshRenderer), "blendShape." + name, AnimationCurve.Constant(0, 1, value));
+                clip.SetFloatCurve(path, typeof(SkinnedMeshRenderer), "blendShape." + name,
+                    fade ? AnimationCurve.Linear(0, value, 1, 0) : AnimationCurve.Constant(0, 1, value));
             }
 
             // Match Milfy's Write Defaults setting so releasing a gesture restores the original face.
             var eyeMask = Mask(fx, eyes);
-            var mouthMask = Mask(fx, mouth);
             fx.SetParameter(NativeFace.Mode, new AnimatorControllerParameter
             {
                 name = NativeFace.Mode, type = AnimatorControllerParameterType.Int, defaultInt = NativeFace.Full
@@ -96,6 +105,7 @@ namespace Suu.MilfyFT.Editor
             {
                 name = NativeFace.Voice, type = AnimatorControllerParameterType.Bool, defaultBool = true
             });
+            var mouthMask = hasRestPose ? RestingMouth(fx, mouth, avatar) : Mask(fx, mouth);
             fx.SetParameter(EyeInput, new AnimatorControllerParameter { name = EyeInput, type = AnimatorControllerParameterType.Bool });
             var modes = fx.AddLayer(LayerPriority.Default, "Milfy FT Mode").StateMachine;
             // When a selected toggle is pressed again, VRChat writes zero. Treat it like Off.
@@ -173,6 +183,47 @@ namespace Suu.MilfyFT.Editor
                 facial = true;
             }
             return facial;
+        }
+
+        private static bool IsMouthPose(string name) =>
+            name.StartsWith("mouth_", StringComparison.Ordinal) &&
+            !name.StartsWith("mouth_wide", StringComparison.Ordinal) &&
+            !name.StartsWith("mouth_narrow", StringComparison.Ordinal) &&
+            !name.StartsWith("mouth_yaeba", StringComparison.Ordinal) &&
+            !name.StartsWith("mouth_yodare", StringComparison.Ordinal);
+
+        private static VirtualLayer RestingMouth(VirtualAnimatorController fx, VirtualClip clip, Avatar avatar)
+        {
+            string Peak(IEnumerable<string> inputs) => inputs.Aggregate((a, b) => $"max({a}, {b})");
+            string tracking = Peak(new[]
+            {
+                NativeFace.JawOpening, NativeFace.TongueAmount,
+                "MouthCornerPullLeft", "MouthCornerPullRight", "MouthCornerSlantLeft", "MouthCornerSlantRight",
+                "MouthFrownLeft", "MouthFrownRight", "MouthStretchLeft", "MouthStretchRight",
+                "MouthLowerDownLeft", "MouthLowerDownRight",
+                "LipFunnelUpperLeft", "LipFunnelUpperRight", "LipFunnelLowerLeft", "LipFunnelLowerRight",
+                "LipPuckerUpperLeft", "LipPuckerUpperRight", "LipPuckerLowerLeft", "LipPuckerLowerRight"
+            });
+            // Exclude silence. A muted viseme layer must not erase a customized resting pose.
+            string speech = Peak(Enumerable.Range(1, (int)VRC_AvatarDescriptor.Viseme.Count - 1)
+                .Select(i => Avatar.GetFaceTrackingVisemeInputName((VRC_AvatarDescriptor.Viseme)i)));
+            var layer = fx.AddLayer(new LayerPriority(2000), clip.Name);
+            foreach (bool voice in new[] { true, false })
+            {
+                string output = voice ? "MilfyFT/MouthWithVoice" : "MilfyFT/MouthActivity";
+                string activity = voice ? $"max({tracking}, {speech})" : tracking;
+                avatar.faceTrackingParameterBehaviors.Add(new Avatar.FaceTrackingParameterBehavior
+                {
+                    targetMode = Avatar.ParameterBehaviorTargetMode.ForwardToAnimator,
+                    outputParameterName = output, combineMode = Avatar.ParameterBehaviorCombineMode.Custom,
+                    customExpression = $"clamp(({activity} - 0.05) / 0.45, 0, 1)"
+                });
+                fx.SetParameter(output, new AnimatorControllerParameter { name = output, type = AnimatorControllerParameterType.Float });
+                var state = State(layer.StateMachine, voice ? "With voice" : "Tracking only", Flag(NativeFace.Voice, voice));
+                state.Motion = clip;
+                state.TimeParameter = output;
+            }
+            return layer;
         }
 
         private static VirtualLayer Mask(VirtualAnimatorController fx, VirtualClip clip)
