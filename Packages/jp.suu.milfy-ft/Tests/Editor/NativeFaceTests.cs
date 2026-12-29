@@ -11,6 +11,7 @@ using VRC.SDK3.Avatars.Components;
 using VRC.SDKBase;
 using Object = UnityEngine.Object;
 using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
+using EyeRotations = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations;
 using Tracking = VRC.SDKBase.VRC_AnimatorTrackingControl.TrackingType;
 using Key = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingKey;
 
@@ -443,6 +444,50 @@ namespace Suu.MilfyFT.Tests
         public void DistinguishEyeMovementFromDecoration(string name, bool movement)
         {
             Assert.AreEqual(movement, NativeFacePlugin.IsEyeMovement(name));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExpandOnlyUnmodifiedMilfyGazeOnBuild(bool custom)
+        {
+            EyeRotations Pair(Quaternion q) => new EyeRotations { linked = true, left = q, right = q };
+            var eyes = avatar.customEyeLookSettings;
+            eyes.leftEye = new GameObject("LeftEye").transform;
+            eyes.rightEye = new GameObject("RightEye").transform;
+            eyes.leftEye.SetParent(avatar.transform);
+            eyes.rightEye.SetParent(avatar.transform);
+            eyes.eyesLookingStraight = Pair(Quaternion.identity);
+            eyes.eyesLookingLeft = Pair(Quaternion.Euler(0, -11, 0));
+            eyes.eyesLookingRight = Pair(Quaternion.Euler(0, 11, 0));
+            eyes.eyesLookingUp = Pair(new Quaternion(-0.08215345f, 0, 0, 0.9966197f));
+            eyes.eyesLookingDown = Pair(new Quaternion(0.084687054f, 0, 0, 0.9964076f));
+            if (custom) eyes.eyesLookingUp.right = Quaternion.Euler(-15, 0, 0);
+            avatar.customEyeLookSettings = eyes;
+
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            var built = avatar.customEyeLookSettings;
+            Assert.IsTrue(avatar.enableEyeLook);
+            Assert.AreEqual(Avatar.CustomEyeLookSettings.EyeGazeMode.Both, built.eyeGazeMode);
+            Assert.AreSame(eyes.eyesLookingStraight, built.eyesLookingStraight);
+            Assert.AreEqual(11, Quaternion.Angle(eyes.eyesLookingRight.right, Quaternion.identity), 0.01f);
+            if (custom)
+            {
+                Assert.AreSame(eyes.eyesLookingLeft, built.eyesLookingLeft);
+                Assert.AreSame(eyes.eyesLookingRight, built.eyesLookingRight);
+                Assert.AreSame(eyes.eyesLookingUp, built.eyesLookingUp);
+                Assert.AreSame(eyes.eyesLookingDown, built.eyesLookingDown);
+                return;
+            }
+            void Check(EyeRotations pair, Quaternion expected)
+            {
+                Assert.IsTrue(pair.linked);
+                Assert.AreEqual(expected, pair.left);
+                Assert.AreEqual(expected, pair.right);
+            }
+            Check(built.eyesLookingLeft, Quaternion.Euler(0, -32, 0));
+            Check(built.eyesLookingRight, Quaternion.Euler(0, 32, 0));
+            Check(built.eyesLookingUp, Quaternion.Euler(-27, 0, 0));
+            Check(built.eyesLookingDown, Quaternion.Euler(24, 0, 0));
         }
 
         [Test]
