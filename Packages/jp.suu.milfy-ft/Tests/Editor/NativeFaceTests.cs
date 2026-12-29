@@ -22,6 +22,7 @@ namespace Suu.MilfyFT.Tests
         private Mesh mesh;
         private VirtualAnimatorController fx;
         private string[] shapes;
+        private static readonly string[] StockTongue = { "tongue_1", "tongue_2", "tongue_3", "tongue_position_up", "tongue_angle_up" };
 
         [SetUp]
         public void Setup()
@@ -34,9 +35,9 @@ namespace Suu.MilfyFT.Tests
             shapes = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
                 .m_MeshDataList.Single().m_ShapeNames.ToArray();
             mesh = new Mesh { name = "Body", vertices = new[] { Vector3.zero } };
-            foreach (string name in shapes.Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "tongue_2", "eyebrow_sad",
+            foreach (string name in shapes.Concat(StockTongue).Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "eyebrow_sad",
                 "eye_wink_1_L", "eye_blink_2", "eye_blink_1", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右",
-                "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1" }))
+                "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1", "TonguePiercing" }))
                 mesh.AddBlendShapeFrame(name, 100, new[] { Vector3.up }, null, null);
             body.sharedMesh = mesh;
             body.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_Λ"), 70);
@@ -78,10 +79,135 @@ namespace Suu.MilfyFT.Tests
             CollectionAssert.AreEqual(avatar.VisemeBlendShapes, voice.visemeBlendshapeNames);
             Assert.IsTrue(eyes.faceTrackingBlendshapeNames.Where(s => s != "").All(s => s.StartsWith("Eye")));
             Assert.IsFalse(face.faceTrackingBlendshapeNames.Any(s => s.StartsWith("Eye")));
-            Assert.IsTrue(avatar.faceTrackingParameterBehaviors.All(b => b.weightBlendSetName == NativeFace.EyesSet));
+            foreach (var behavior in avatar.faceTrackingParameterBehaviors)
+            {
+                Assert.AreEqual(behavior.targetBlendshapeName.StartsWith("Eye") ? NativeFace.EyesSet : NativeFace.FaceSet,
+                    behavior.weightBlendSetName);
+                Assert.GreaterOrEqual(mesh.GetBlendShapeIndex(behavior.targetBlendshapeName), 0);
+            }
             var outputs = sets.SelectMany(s => s.faceTrackingBlendshapeNames).Where(s => s != "")
-                .Concat(avatar.faceTrackingParameterBehaviors.Select(b => b.targetBlendshapeName)).Distinct();
-            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }), outputs);
+                .Concat(avatar.faceTrackingParameterBehaviors
+                    .Where(b => b.targetMode == Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape)
+                    .Select(b => b.targetBlendshapeName)).Distinct();
+            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }).Concat(StockTongue), outputs);
+        }
+
+        [Test]
+        public void TongueClearsTeethBeforeProtrudingAndLimitsSpeechOnlyInFullMode()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single().GetBlendShape("TongueOut");
+            var frames = data.m_UnityBlendShapeData.m_Frames;
+            Assert.AreEqual(4, frames.Length);
+            Assert.AreEqual(4, data.m_FbxBlendShapeData.m_Frames.Length);
+            for (int i = 0; i < frames.Length; i++)
+            {
+                Assert.AreEqual(100f * (i + 1) / 4, frames[i].m_FrameWeight, 0.001);
+                Assert.AreEqual(frames[i].m_VertexIndices.Count, frames[i].m_DeltaVertices.Count);
+            }
+            // Milfy's mesh has +Z up and -Y forward.
+            var rest = frames[0].m_DeltaVertices;
+            Assert.IsTrue(rest.All(v => v.x == 0 && v.z == 0 && v.y > 0));
+            Assert.AreEqual(0.0027f, rest.Max(v => v.y), 0.00001f);
+            Assert.Greater(frames[1].m_DeltaVertices.Max(v => v.z), 0.003f);
+            Assert.Greater(frames[1].m_DeltaVertices.Min(v => v.y), -0.003f);
+            Assert.That(frames[3].m_DeltaVertices.Min(v => v.y), Is.InRange(-0.017f, -0.012f));
+
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            Assert.IsEmpty(face.faceTrackingBlendshapeNames[(int)Key.TongueOut]);
+            var controls = avatar.faceTrackingParameterBehaviors.Where(b => b.weightBlendSetName == NativeFace.FaceSet);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax,
+                controls.Single(b => b.targetBlendshapeName == "JawOpen").targetMode);
+            foreach (var name in avatar.VisemeBlendShapes.Concat(new[] { "MouthClosed", "LipFunnel", "LipPucker" }))
+            {
+                var limit = controls.Single(b => b.targetBlendshapeName == name);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax, limit.targetMode);
+                StringAssert.Contains("TongueOut", limit.customExpression);
+            }
+        }
+
+        [Test]
+        public void TongueStaysBroadAcrossTheLipLineAndTip()
+        {
+            var frames = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single().GetBlendShape("TongueOut").m_UnityBlendShapeData.m_Frames;
+
+            // Symmetric vertex pairs on Milfy v1.5.0. Check the width change before jaw and mouth_narrow.
+            float WidthChange(int frame, int left, int right)
+            {
+                var f = frames[frame];
+                return f.m_DeltaVertices[f.m_VertexIndices.IndexOf(right)].x -
+                       f.m_DeltaVertices[f.m_VertexIndices.IndexOf(left)].x;
+            }
+            for (int frame = 1; frame <= 3; frame++)
+            {
+                Assert.That(WidthChange(frame, 4167, 4399), Is.InRange(-0.0025f, 0.001f));
+                Assert.That(WidthChange(frame, 4176, 4408), Is.InRange(-0.0025f, 0.003f));
+            }
+            Assert.That(WidthChange(3, 4188, 4420), Is.InRange(0.001f, 0.0035f));
+        }
+
+        [Test]
+        public void StockTongueSharesJawOpeningWithoutDrivingTheExtendedFtShape()
+        {
+            const string amount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
+            const string closed = "clamp(1 - 4 * clamp(JawOpen - MouthClosed, 0, 1), 0, 1)";
+            const string wide = "clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.25) / 0.75, 0, 1)";
+            string Expression(string shape) => avatar.faceTrackingParameterBehaviors
+                .Single(b => b.targetBlendshapeName == shape).customExpression;
+            Assert.AreEqual($"{amount} * {closed}", Expression("tongue_1"));
+            Assert.AreEqual($"{amount} * (1 - {closed} - {wide})", Expression("tongue_2"));
+            Assert.AreEqual($"{amount} * {wide}", Expression("tongue_3"));
+            Assert.AreEqual($"JawOpen * (1 - {amount})", Expression("JawOpen"));
+            Assert.AreEqual($"min(MouthClosed, JawOpen) * (1 - {amount})", Expression("MouthClosed"));
+            Assert.AreEqual($"0.25 * (1 - {amount})", Expression("TongueOut"));
+        }
+
+        [Test]
+        public void TongueLiftIsConfinedToTheTransition()
+        {
+            foreach (var name in new[] { "tongue_position_up", "tongue_angle_up" })
+            {
+                var lift = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == name);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape, lift.targetMode);
+                StringAssert.EndsWith("max(0, 1 - abs(TongueOut - 0.55) / 0.45)", lift.customExpression);
+            }
+        }
+
+        [TestCase("Left")]
+        [TestCase("Right")]
+        public void TrackedLowerLipDoesNotPullAwayFromTheStockTongue(string side)
+        {
+            string name = "MouthLowerDown" + side;
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            CollectionAssert.Contains(face.faceTrackingBlendshapeNames, name);
+            var limit = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == name);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax, limit.targetMode);
+            Assert.AreEqual("1 - 0.8 * clamp((TongueOut - 0.1) / 0.9, 0, 1)", limit.customExpression);
+        }
+
+        [TestCase("Left", "Right", 0, -1)]
+        [TestCase("Right", "Left", 0, 1)]
+        [TestCase("Up", "Down", 2, 1)]
+        [TestCase("Down", "Up", 2, -1)]
+        public void TongueDirectionsAffectOnlyTheExtendedTip(string direction, string opposite, int axis, int sign)
+        {
+            var shape = "Tongue" + direction;
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            CollectionAssert.DoesNotContain(face.faceTrackingBlendshapeNames, shape);
+            var control = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == shape);
+            Assert.AreEqual(NativeFace.FaceSet, control.weightBlendSetName);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape, control.targetMode);
+            StringAssert.Contains(shape + " - Tongue" + opposite, control.customExpression);
+            StringAssert.Contains("TongueOut", control.customExpression);
+
+            var data = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single();
+            var frame = data.GetBlendShape(shape).m_UnityBlendShapeData.m_Frames.Single();
+            Assert.IsNotEmpty(frame.m_DeltaVertices);
+            Assert.IsTrue(frame.m_DeltaVertices.All(v => sign * v[axis] > 0 && v.magnitude < 0.011f));
+            Assert.IsTrue(frame.m_VertexIndices.All(i => data.GetBlendShape("TongueOut")
+                .m_UnityBlendShapeData.m_Frames.Last().m_VertexIndices.Contains(i)));
         }
 
         [Test]
@@ -94,8 +220,8 @@ namespace Suu.MilfyFT.Tests
             tracking.trackingLeftHand = Tracking.Tracking;
             state.Behaviours = state.Behaviours.Add(tracking);
             var eyes = new[] { "eye_wink_1_L", "eye_blink_2", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右", "EyeClosedRight" };
-            var decorations = new[] { "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1" };
-            var mouth = new[] { "mouth_a_1", "mouth_Λ", "tongue_2", "eyebrow_sad" };
+            var decorations = new[] { "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1", "TonguePiercing" };
+            var mouth = new[] { "mouth_a_1", "mouth_Λ", "tongue_2", "TongueOut", "TongueLeft", "TongueRight", "TongueUp", "TongueDown", "eyebrow_sad" };
             foreach (string name in eyes.Concat(decorations).Concat(mouth))
                 gesture.SetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape." + name, AnimationCurve.Linear(0, 0, 1, 100));
             gesture.SetFloatCurve("Other", typeof(SkinnedMeshRenderer), "blendShape.eye_blink_2", AnimationCurve.Constant(0, 1, 50));
@@ -130,6 +256,27 @@ namespace Suu.MilfyFT.Tests
             Assert.AreEqual("Body", Mask("Eye").GetFloatCurveBindings().Single().path);
             avatar.faceTrackingBlendshapesSetList.RemoveAll(s => s.setName != NativeFace.FaceSet);
             Assert.IsFalse(NativeFacePlugin.IsConfigured(avatar));
+        }
+
+        [Test]
+        public void TongueGestureCanRestoreTrackingAfterANonFacialState()
+        {
+            var machine = fx.AddLayer(LayerPriority.Default, "Action").StateMachine;
+            var pause = machine.AddState("Pause");
+            var stop = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            stop.trackingMouth = Tracking.Animation;
+            pause.Behaviours = pause.Behaviours.Add(stop);
+
+            var clip = VirtualClip.Create("Reset tongue");
+            clip.SetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.TongueLeft", AnimationCurve.Constant(0, 1, 0));
+            var resume = machine.AddState("Resume", clip);
+            var restore = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            restore.trackingMouth = Tracking.Tracking;
+            resume.Behaviours = resume.Behaviours.Add(restore);
+
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual(Tracking.Animation, stop.trackingMouth);
+            Assert.AreEqual(Tracking.Tracking, restore.trackingMouth);
         }
 
         [Test]

@@ -23,11 +23,21 @@ Milfy v1.5.0の顔をVRChatのネイティブフェイストラッキングで�
 
 ## 設定と制限
 
-- SDKの `Use All Tracking Keys` と音声用の `Viseme Blend Shape Face Tracking` を使用します。口トラと音声の重なりを弱めるため `Dampen Visemes` を有効にしています。強さはAvatar Descriptorの `Dampen Amount` で調整できます。目のみやオフで手の口形と音声が重なる場合は、メニューの「音声リップシンク」をオフにしてください。入力機器が口の値を送信していると、目のみやオフでもSDKの音声抑制が働く可能性があります。
-- 標準のBodyと配布データの41形状を使用します。眉は左右別の形状を使い、共通の `BrowInnerUp` は重複防止のため駆動しません。目の見開きと瞳の縮小は連動します。
+- SDKの `Use All Tracking Keys` と音声用の `Viseme Blend Shape Face Tracking` を使用します。口トラと音声の重なりを弱めるため `Dampen Visemes` を有効にしています。強さはAvatar Descriptorの `Dampen Amount` で調整できます。フルでは、舌を出していないときも口を開くほど音声口形と `LipFunnel` の上限を下げ、全開時は0にします。目のみやオフで手の口形と音声が重なる場合は、メニューの「音声リップシンク」をオフにしてください。入力機器が口の値を送信していると、目のみやオフでもSDKの音声抑制が働く可能性があります。
+- 標準のBodyと配布データの45形状を使用します。眉は左右別の形状を使い、共通の `BrowInnerUp` は重複防止のため駆動しません。目の見開きと瞳の縮小は連動します。
 - NDMFでビルド用のAnimatorを加工します。追跡する部位に限り、手の表情で動く形状を中立にします。口の標準形状 `mouth_Λ` はフル追跡中に0にします。元の表情クリップは変更しません。待機中やAFK中も同じ設定が続きます。たとえばフルと目のみでは、AFKアニメーションによる閉眼も抑えます。独自の形状名や追加の顔ボーンを使う場合は対象外です。
 - メニューの配置は複製側の `Milfy FT` にあるMA Menu Installerで変更できます。自動生成したBlendshapes Set名とパラメーター名は変更しないでください。
 - Avatar Optimizerは任意です。併用する場合はネイティブ顔トラに対応する[1.9.21以降](https://vpm.anatawa12.com/avatar-optimizer/en/docs/changelog/)を使用してください。
+
+## 舌の動き
+
+フルでのみ有効です。舌出しの最初の10%は無視します。待機時は `TongueOut` 形状の25%を使い、舌先を約2.7mm引きます。舌を出す途中だけ標準の `tongue_position_up` と `tongue_angle_up` で下唇を越えます。
+
+口の開き（あごの開きから閉口分を引いた値）が0%・25%・100%で、それぞれミルフィ標準の `tongue_1`・`tongue_2`・`tongue_3` になり、その間を連続的につなぎます。標準形状には唇や歯の動きも含まれるため、舌を出すほどあごの入力を弱め、下唇を引き下げる動きにも上限を設けます。
+
+舌出し10～45%で発声時の口形と唇のすぼめの上限を下げ、45%以上で0にします。口とあごの横移動、あごの前進は舌出し75%以上で最大35%に抑えます。
+
+舌先が唇を通るまでは方向入力を抑え、舌出し70～100%で左右・上下の曲げを徐々に反映します。舌を上下左右に動かすには、機器と送信アプリから[対応する入力](https://creators.vrchat.com/avatars/face-tracking/osc/#tracking-key-order)が必要です。[Quest Proの標準入力](https://docs.vrcft.io/docs/tutorial-avatars/tutorial-avatars-extras/compatibility/meta-movement)に上下左右はなく、舌出しは `TONGUE_OUT` が送信される環境で動きます。以前生成したMeshと設定には自動反映されないので、未導入のMilfyから再セットアップしてください。
 
 ## 1.xからの移行
 

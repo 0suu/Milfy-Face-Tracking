@@ -5,6 +5,7 @@ using UnityEngine;
 using VRC.SDKBase;
 using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
 using Key = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingKey;
+using Target = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.ParameterBehaviorTargetMode;
 using Set = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingBlendshapesSet;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Suu.MilfyFT.Editor.Tests")]
@@ -40,7 +41,8 @@ namespace Suu.MilfyFT.Editor
             // The SDK takes the strongest contribution when several keys share a target.
             foreach (Key key in Enum.GetValues(typeof(Key)))
             {
-                if (key == Key.Max) continue;
+                if (key is Key.Max or Key.TongueOut or Key.TongueLeft or Key.TongueRight or Key.TongueUp or Key.TongueDown)
+                    continue;
                 string shape = MilfyShape(key);
                 if (body.sharedMesh.GetBlendShapeIndex(shape) < 0) continue;
                 var set = shape.StartsWith("Eye", StringComparison.Ordinal) ? eyes : face;
@@ -53,16 +55,58 @@ namespace Suu.MilfyFT.Editor
             avatar.faceTrackingBlendshapesSetList = new List<Set> { eyes, face, voice };
             avatar.faceTrackingParameterBehaviors = new List<Avatar.FaceTrackingParameterBehavior>();
             foreach (string side in new[] { "Left", "Right" })
+                Behavior(EyesSet, Target.ApplyToBlendshape, "EyeClosedSquintCorrective" + side,
+                    $"EyeClosed{side} * EyeSquint{side}");
+
+            // The stock poses include teeth, jaw and lips. Crossfade the tracked jaw out once,
+            // even if the tracker is sending both JawOpen and MouthClosed.
+            const string amount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
+            const string jaw = "clamp(JawOpen - MouthClosed, 0, 1)";
+            const string closed = "clamp(1 - 4 * " + jaw + ", 0, 1)";
+            const string wide = "clamp((" + jaw + " - 0.25) / 0.75, 0, 1)";
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "JawOpen", $"JawOpen * (1 - {amount})");
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed", $"min(MouthClosed, JawOpen) * (1 - {amount})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_1", $"{amount} * {closed}");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_2", $"{amount} * (1 - {closed} - {wide})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_3", $"{amount} * {wide}");
+
+            // Keep only the tucked rest frame of TongueOut. Lift the tip over the lower lip
+            // in transit, with no extra translation or rotation at either endpoint.
+            const string lift = "max(0, 1 - abs(TongueOut - 0.55) / 0.45)";
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", $"0.25 * (1 - {amount})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_position_up", $"0.35 * {lift}");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_angle_up", $"0.4 * {lift}");
+
+            const string tip = "clamp((TongueOut - 0.7) / 0.3, 0, 1)";
+            foreach (string side in new[] { "Left", "Right" })
             {
+                string opposite = side == "Left" ? "Right" : "Left";
+                string bend = $"(Tongue{side} - Tongue{opposite}) * {tip}";
+                Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + side, $"0.8 * {bend}");
+                Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthLowerDown" + side, $"1 - 0.8 * {amount}");
+            }
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueUp", $"(TongueUp - TongueDown) * {tip} * (0.32 + 0.42 * {jaw})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueDown", $"(TongueDown - TongueUp) * {tip}");
+
+            // Visemes and LipFunnel also lower the tongue. Leave only the opening the jaw hasn't used.
+            const string lipLimit = "(0.45 - TongueOut) / 0.35";
+            foreach (string shape in avatar.VisemeBlendShapes.Append("LipFunnel").Distinct())
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, $"min(1 - JawOpen + MouthClosed, {lipLimit})");
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipPucker", lipLimit);
+            foreach (string shape in new[] { "MouthLeft", "MouthRight", "JawLeft", "JawRight", "JawForward" })
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "max(0.35, 1.1 - TongueOut)");
+
+            void Behavior(string set, Target target, string shape, string expression)
+            {
+                if (body.sharedMesh.GetBlendShapeIndex(shape) < 0)
+                    throw new InvalidOperationException($"MilfyのBodyに必要な形状 {shape} がありません。");
                 avatar.faceTrackingParameterBehaviors.Add(new Avatar.FaceTrackingParameterBehavior
                 {
-                    targetMode = Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape,
-                    targetBlendshapeName = "EyeClosedSquintCorrective" + side,
-                    weightBlendSetName = EyesSet,
-                    combineMode = Avatar.ParameterBehaviorCombineMode.Custom,
-                    customExpression = $"EyeClosed{side} * EyeSquint{side}"
+                    targetMode = target, targetBlendshapeName = shape, weightBlendSetName = set,
+                    combineMode = Avatar.ParameterBehaviorCombineMode.Custom, customExpression = expression
                 });
             }
+
             avatar.lipSync = VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShapeFaceTracking;
             avatar.visemeDampenMode = Avatar.VisemeDampenMode.DampenVisemes;
             avatar.visemeDampenAmount = 1;
