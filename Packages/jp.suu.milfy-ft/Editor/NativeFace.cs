@@ -88,11 +88,16 @@ namespace Suu.MilfyFT.Editor
             Behavior(FaceSet, Target.ApplyToBlendshape, "TongueUp", $"(TongueUp - TongueDown) * {tip} * (0.32 + 0.42 * {jaw})");
             Behavior(FaceSet, Target.ApplyToBlendshape, "TongueDown", $"(TongueDown - TongueUp) * {tip}");
 
-            // Visemes and LipFunnel also lower the tongue. Leave only the opening the jaw hasn't used.
+            // All four funnel keys share one shape. Reserve its actual contribution before
+            // allowing the visemes and pucker to narrow the same lip corners.
             const string lipLimit = "(0.45 - TongueOut) / 0.35";
-            foreach (string shape in avatar.VisemeBlendShapes.Append("LipFunnel").Distinct())
-                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, $"min(1 - JawOpen + MouthClosed, {lipLimit})");
-            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipPucker", lipLimit);
+            const string funnel = "max(max(LipFunnelUpperLeft, LipFunnelUpperRight), max(LipFunnelLowerLeft, LipFunnelLowerRight))";
+            const string funnelLimit = "min(1 - " + jaw + ", " + lipLimit + ")";
+            const string rounded = "min(" + funnel + ", " + funnelLimit + ")";
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipFunnel", funnelLimit);
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipPucker", $"min(1 - {rounded}, {lipLimit})");
+            foreach (string shape in avatar.VisemeBlendShapes.Distinct())
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, $"min(1 - {jaw} - {rounded}, {lipLimit})");
             foreach (string shape in new[] { "MouthLeft", "MouthRight", "JawLeft", "JawRight", "JawForward" })
                 Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "max(0.35, 1.1 - TongueOut)");
 

@@ -164,6 +164,19 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
+        public void PuckerAndSpeechUseOnlyTheRoomLeftByTheStrongestFunnelInput()
+        {
+            const string strongest = "max(max(LipFunnelUpperLeft, LipFunnelUpperRight), max(LipFunnelLowerLeft, LipFunnelLowerRight))";
+            string Limit(string target) => avatar.faceTrackingParameterBehaviors.Single(b =>
+                b.targetBlendshapeName == target && b.targetMode == Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax)
+                .customExpression;
+            string rounded = $"min({strongest}, {Limit("LipFunnel")})";
+            StringAssert.StartsWith($"min(1 - {rounded},", Limit("LipPucker"));
+            foreach (string shape in avatar.VisemeBlendShapes)
+                StringAssert.StartsWith($"min(1 - clamp(JawOpen - MouthClosed, 0, 1) - {rounded},", Limit(shape));
+        }
+
+        [Test]
         public void TongueLiftIsConfinedToTheTransition()
         {
             foreach (var name in new[] { "tongue_position_up", "tongue_angle_up" })
