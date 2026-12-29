@@ -1,6 +1,6 @@
 # Milfy Face Tracking 2.0
 
-Milfy v1.5.0の顔をVRChatのネイティブフェイストラッキングで動かします。Unity 2022.3、Avatars SDK 3.10.7以上、Modular Avatar、NDMF、BlendShareを使用します。Jerry's Templates、OSCmooth、従来のFT/v2パラメーターは不要です。
+Milfy v1.5.0の顔をVRChatのネイティブフェイストラッキングで動かします。Unity 2022.3、Avatars SDK 3.10.7以上、Modular Avatar、NDMF、BlendShareを使用します。
 
 ## 導入
 
@@ -47,6 +47,17 @@ Milfy v1.5.0の顔をVRChatのネイティブフェイストラッキングで�
 
 ## 1.xからの移行
 
-2.0は1.xと互換性がありません。1.xを使うプロジェクトは更新前にバックアップしてください。未導入のMilfyからセットアップし直します。旧Milfy FTのPrefab、補償用Animator、旧モード制御やJerry's Templatesを2.0のアバターに重ねないでください。既存の設定済みアバターは自動変換されません。
+2.0は1.xと互換性がありません。1.xを使うプロジェクトは更新前にバックアップしてください。未導入のMilfyからセットアップし直します。既存の設定済みアバターは自動変換されません。
 
-[VRChatのFace Tracking仕様](https://creators.vrchat.com/avatars/face-tracking/) ・ [第三者の権利表記](THIRD_PARTY_NOTICES.md) ・ [ライセンス](LICENSE.md)
+2.0ではJerry's Templates、OSCmooth、従来のFT/v2パラメーターは不要です。旧Milfy FTのPrefabや補償用Animator、旧モード制御を2.0のアバターに重ねないでください。
+
+## クレジットとライセンス
+
+- [ミルフィ Milfy](https://booth.pm/ja/items/6571299) ©有坂みと（@Mito_Arisaka）
+- [BlendShare](https://github.com/Tr1turbo/BlendShare) by Triturbo
+
+Milfy本体は付属しません。本パッケージに含まれるシェイプキーの差分データにも[Milfyの利用規約](https://drive.google.com/file/d/1YQ5MfqjJarzst3er1_DUrLo5Cv7Q8-FN/view?usp=sharing)が適用されます。商用利用の際は、上記のMilfyのクレジットを記載してください。
+
+Milfy FTのコードとドキュメントには[MITライセンス](LICENSE.md)が適用されます。[第三者の権利表記](THIRD_PARTY_NOTICES.md)もご確認ください。
+
+[VRChatのFace Tracking仕様](https://creators.vrchat.com/avatars/face-tracking/) ・ [v1.2.0の権利表記](https://github.com/0suu/Milfy-Face-Tracking/blob/1.2.0/Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md)

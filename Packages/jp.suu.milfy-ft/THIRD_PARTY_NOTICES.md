@@ -1,19 +1,19 @@
-# Third-Party Notices
+# Third-Party Notices for Milfy Face Tracking 2.0
 
-## Milfy Original 3D Model
+The [MIT License](LICENSE.md) covers the Milfy Face Tracking code and documentation.
 
-- Model: [Milfy Original 3D Model](https://mk22.booth.pm/c)
-- Rights holder: 有坂みと
-- Credit: `© 有坂みと (@Mito_Arisaka)`
+## Milfy
 
-This package does not include the original Milfy FBX, mesh, or textures. It includes Milfy-specific BlendShare data used with the user's compatible Milfy FBX to generate the face-tracking mesh. The Milfy model and this derived data remain subject to the Milfy terms of use.
+[ミルフィ Milfy](https://booth.pm/ja/items/6571299) ©有坂みと（@Mito_Arisaka）
+
+The package contains [blendshape deltas](Runtime/BlendShare/Milfy_FT_BlendShapes.asset) for use with your own copy of Milfy. It does not include the original FBX, textures, or the generated mesh.
+
+The [Milfy terms of use (Japanese)](https://drive.google.com/file/d/1YQ5MfqjJarzst3er1_DUrLo5Cv7Q8-FN/view?usp=sharing) apply to the model and its blendshape data. Commercial use requires the Milfy credit shown above. See items V and X under 個別条件.
 
 ## BlendShare
 
-- Project: [Tr1turbo/BlendShare](https://github.com/Tr1turbo/BlendShare)
-- Tested version: 1.0.4
-- License: MIT
+[BlendShare](https://github.com/Tr1turbo/BlendShare) by Triturbo is an external dependency. The package does not include the tool itself. See the [distribution terms](https://booth.pm/ja/items/5901276) and [MIT License](https://github.com/Tr1turbo/BlendShare/blob/main/LICENSE).
 
-This package depends on BlendShare and includes Milfy-specific BlendShare data. BlendShare software itself is not embedded.
+## Earlier versions
 
-The complete license text is bundled at [ThirdPartyLicenses/BlendShare/LICENSE.md](ThirdPartyLicenses/BlendShare/LICENSE.md).
+For the previous release, see the [v1.2.0 notices](https://github.com/0suu/Milfy-Face-Tracking/blob/1.2.0/Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md).

@@ -14,4 +14,11 @@ Milfy v1.5.0向けのVRChatネイティブフェイストラッキング設定�
 
 **1.xとは互換性がありません。** 更新前にバックアップし、旧設定を含まないアバターから導入してください。
 
-Milfy本体のFBXやテクスチャは含みません。パッケージのライセンスと第三者の権利は [Third-Party Notices](Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md) を確認してください。
+## クレジットとライセンス
+
+- [ミルフィ Milfy](https://booth.pm/ja/items/6571299) ©有坂みと（@Mito_Arisaka）
+- [BlendShare](https://github.com/Tr1turbo/BlendShare) by Triturbo
+
+Milfy本体は付属しません。本パッケージに含まれるシェイプキーの差分データにも[Milfyの利用規約](https://drive.google.com/file/d/1YQ5MfqjJarzst3er1_DUrLo5Cv7Q8-FN/view?usp=sharing)が適用されます。商用利用の際は、上記のMilfyのクレジットを記載してください。
+
+Milfy FTのコードとドキュメントには[MITライセンス](Packages/jp.suu.milfy-ft/LICENSE.md)が適用されます。[第三者の権利表記](Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md)もご確認ください。
