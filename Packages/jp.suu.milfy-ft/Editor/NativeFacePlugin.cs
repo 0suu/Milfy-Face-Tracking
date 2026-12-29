@@ -10,6 +10,7 @@ using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDKBase;
 using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
+using EyeRotations = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.CustomEyeLookSettings.EyeRotations;
 using Weight = VRC.SDKBase.VRC_AnimatorFaceTrackingBlendshapesSet;
 
 [assembly: ExportsPlugin(typeof(Suu.MilfyFT.Editor.NativeFacePlugin))]
@@ -50,6 +51,7 @@ namespace Suu.MilfyFT.Editor
             var body = avatar.VisemeSkinnedMesh;
             if (!body || !body.sharedMesh || !avatar.faceTrackingMeshes.Contains(body))
                 throw new InvalidOperationException("Milfy FTのFace TrackingとVisemeに同じBodyを指定してください。");
+            AdjustStockGaze(avatar);
             string path = AnimationUtility.CalculateTransformPath(body.transform, avatar.transform);
             var eyes = VirtualClip.Create("Milfy FT Eye Mask");
             var mouth = VirtualClip.Create("Milfy FT Mouth Mask");
@@ -126,6 +128,32 @@ namespace Suu.MilfyFT.Editor
                 var state = State(voice, enabled ? "On" : "Off", Flag(NativeFace.Voice, enabled));
                 SetWeights(state, WeightFor(NativeFace.VoiceSet, enabled));
             }
+        }
+
+        // Native /tracking/face/v1 scales gaze by the descriptor's eye angles. Milfy's
+        // stock range is for automatic glances. Preserve the whole set if customized.
+        private static void AdjustStockGaze(Avatar avatar)
+        {
+            var eyes = avatar.customEyeLookSettings;
+            if (!avatar.enableEyeLook || !eyes.leftEye || !eyes.rightEye ||
+                eyes.eyeGazeMode != Avatar.CustomEyeLookSettings.EyeGazeMode.Both) return;
+
+            bool Matches(EyeRotations pair, Quaternion expected) =>
+                pair != null && pair.linked && Quaternion.Angle(pair.left, expected) < 0.05f &&
+                Quaternion.Angle(pair.right, expected) < 0.05f;
+
+            if (!Matches(eyes.eyesLookingStraight, Quaternion.identity) ||
+                !Matches(eyes.eyesLookingLeft, Quaternion.Euler(0, -11, 0)) ||
+                !Matches(eyes.eyesLookingRight, Quaternion.Euler(0, 11, 0)) ||
+                !Matches(eyes.eyesLookingUp, Quaternion.Euler(-9.425f, 0, 0)) ||
+                !Matches(eyes.eyesLookingDown, Quaternion.Euler(9.716f, 0, 0))) return;
+
+            EyeRotations Linked(Quaternion q) => new EyeRotations { linked = true, left = q, right = q };
+            eyes.eyesLookingLeft = Linked(Quaternion.Euler(0, -32, 0));
+            eyes.eyesLookingRight = Linked(Quaternion.Euler(0, 32, 0));
+            eyes.eyesLookingUp = Linked(Quaternion.Euler(-27, 0, 0));
+            eyes.eyesLookingDown = Linked(Quaternion.Euler(24, 0, 0));
+            avatar.customEyeLookSettings = eyes;
         }
 
         internal static void AddTongueWidthCorrection(Avatar avatar)
