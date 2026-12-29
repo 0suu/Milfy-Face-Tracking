@@ -210,12 +210,13 @@ namespace Suu.MilfyFT.Editor
         {
             "あ" or "い" or "う" or "え" or "お" or "Λ" or "▲" or "ワ" or "ω" or "ω□" or "□" or "はんっ！" or "ん" or
             "ぺろっ" or "にやり" or "にっこり" or "口角上げ" or "口角下げ" or "口横広げ" or "真面目" or "困る" or
-            "にこり" or "怒り" or "上" or "下" => true,
+            "にこり" or "怒り" or "上" or "下" or
+            "TongueOut" or "TongueLeft" or "TongueRight" or "TongueUp" or "TongueDown" => true,
             _ => s.StartsWith("mouth_", StringComparison.Ordinal) || s.StartsWith("tongue_", StringComparison.Ordinal) ||
                  s.StartsWith("eyebrow_", StringComparison.Ordinal) || s.StartsWith("face_cheek_puku", StringComparison.Ordinal) ||
                  s.StartsWith("vrc.v_", StringComparison.Ordinal) || s.StartsWith("Jaw", StringComparison.Ordinal) ||
                  s.StartsWith("Mouth", StringComparison.Ordinal) || s.StartsWith("Lip", StringComparison.Ordinal) ||
-                 s.StartsWith("Brow", StringComparison.Ordinal) || s.StartsWith("Cheek", StringComparison.Ordinal) || s == "TongueOut"
+                 s.StartsWith("Brow", StringComparison.Ordinal) || s.StartsWith("Cheek", StringComparison.Ordinal)
         };
     }
 }

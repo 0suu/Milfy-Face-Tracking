@@ -36,7 +36,7 @@ namespace Suu.MilfyFT.Tests
             mesh = new Mesh { name = "Body", vertices = new[] { Vector3.zero } };
             foreach (string name in shapes.Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "tongue_2", "eyebrow_sad",
                 "eye_wink_1_L", "eye_blink_2", "eye_blink_1", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右",
-                "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1" }))
+                "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1", "TonguePiercing" }))
                 mesh.AddBlendShapeFrame(name, 100, new[] { Vector3.up }, null, null);
             body.sharedMesh = mesh;
             body.SetBlendShapeWeight(mesh.GetBlendShapeIndex("mouth_Λ"), 70);
@@ -122,6 +122,30 @@ namespace Suu.MilfyFT.Tests
             }
         }
 
+        [TestCase("Left", "Right", 0, -1)]
+        [TestCase("Right", "Left", 0, 1)]
+        [TestCase("Up", "Down", 2, 1)]
+        [TestCase("Down", "Up", 2, -1)]
+        public void TongueDirectionsAffectOnlyTheExtendedTip(string direction, string opposite, int axis, int sign)
+        {
+            var shape = "Tongue" + direction;
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            CollectionAssert.DoesNotContain(face.faceTrackingBlendshapeNames, shape);
+            var control = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == shape);
+            Assert.AreEqual(NativeFace.FaceSet, control.weightBlendSetName);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape, control.targetMode);
+            StringAssert.Contains(shape + " - Tongue" + opposite, control.customExpression);
+            StringAssert.Contains("TongueOut", control.customExpression);
+
+            var data = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single();
+            var frame = data.GetBlendShape(shape).m_UnityBlendShapeData.m_Frames.Single();
+            Assert.IsNotEmpty(frame.m_DeltaVertices);
+            Assert.IsTrue(frame.m_DeltaVertices.All(v => sign * v[axis] > 0 && v.magnitude < 0.011f));
+            Assert.IsTrue(frame.m_VertexIndices.All(i => data.GetBlendShape("TongueOut")
+                .m_UnityBlendShapeData.m_Frames.Last().m_VertexIndices.Contains(i)));
+        }
+
         [Test]
         public void MixedGestureRetainsDecorationsAndOriginalMouthMotion()
         {
@@ -132,8 +156,8 @@ namespace Suu.MilfyFT.Tests
             tracking.trackingLeftHand = Tracking.Tracking;
             state.Behaviours = state.Behaviours.Add(tracking);
             var eyes = new[] { "eye_wink_1_L", "eye_blink_2", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右", "EyeClosedRight" };
-            var decorations = new[] { "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1" };
-            var mouth = new[] { "mouth_a_1", "mouth_Λ", "tongue_2", "eyebrow_sad" };
+            var decorations = new[] { "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1", "TonguePiercing" };
+            var mouth = new[] { "mouth_a_1", "mouth_Λ", "tongue_2", "TongueOut", "TongueLeft", "TongueRight", "TongueUp", "TongueDown", "eyebrow_sad" };
             foreach (string name in eyes.Concat(decorations).Concat(mouth))
                 gesture.SetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape." + name, AnimationCurve.Linear(0, 0, 1, 100));
             gesture.SetFloatCurve("Other", typeof(SkinnedMeshRenderer), "blendShape.eye_blink_2", AnimationCurve.Constant(0, 1, 50));

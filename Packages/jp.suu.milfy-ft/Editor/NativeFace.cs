@@ -41,7 +41,8 @@ namespace Suu.MilfyFT.Editor
             // The SDK takes the strongest contribution when several keys share a target.
             foreach (Key key in Enum.GetValues(typeof(Key)))
             {
-                if (key == Key.Max || key == Key.TongueOut) continue;
+                if (key is Key.Max or Key.TongueOut or Key.TongueLeft or Key.TongueRight or Key.TongueUp or Key.TongueDown)
+                    continue;
                 string shape = MilfyShape(key);
                 if (body.sharedMesh.GetBlendShapeIndex(shape) < 0) continue;
                 var set = shape.StartsWith("Eye", StringComparison.Ordinal) ? eyes : face;
@@ -56,6 +57,12 @@ namespace Suu.MilfyFT.Editor
             foreach (string side in new[] { "Left", "Right" })
                 Behavior(EyesSet, Target.ApplyToBlendshape, "EyeClosedSquintCorrective" + side,
                     $"EyeClosed{side} * EyeSquint{side}");
+
+            // Bend the tip only during the final third, after it has passed through the lips.
+            const string tip = "clamp((TongueOut - 0.7) / 0.3, 0, 1)";
+            foreach (var (direction, opposite) in new[] { ("Left", "Right"), ("Right", "Left"), ("Up", "Down"), ("Down", "Up") })
+                Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + direction,
+                    $"(Tongue{direction} - Tongue{opposite}) * {tip}");
 
             // The first third raises the tongue behind the teeth. Leave small idle inputs alone.
             Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", "(TongueOut - 0.1) / 0.9");

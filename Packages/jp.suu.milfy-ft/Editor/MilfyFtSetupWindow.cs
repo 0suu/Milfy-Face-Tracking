@@ -83,7 +83,7 @@ namespace Suu.MilfyFT.Editor
             }
             var data = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(DataPath);
             if (!data || data.m_MeshDataList.Count != 1 ||
-                data.m_MeshDataList[0].m_ShapeNames.Distinct().Count() != 41 ||
+                data.m_MeshDataList[0].m_ShapeNames.Distinct().Count() != 45 ||
                 !BlendShapeAppender.IsAllMeshesValid(new[] { data }, new[] { body.sharedMesh }))
             {
                 message = "Milfy v1.5.0のBodyと配布BlendShareデータを確認してください。";
