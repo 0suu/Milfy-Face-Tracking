@@ -68,7 +68,9 @@ namespace Suu.MilfyFT.Editor
                 {
                     // Only the mode layer owns gaze, including after idle and AFK transitions.
                     control.trackingEyes = VRC_AnimatorTrackingControl.TrackingType.NoChange;
-                    if (facial && control.trackingHead == VRC_AnimatorTrackingControl.TrackingType.NoChange)
+                    // A different state may have stopped the mouth. Keep explicit restores even on facial clips.
+                    if (facial && control.trackingHead == VRC_AnimatorTrackingControl.TrackingType.NoChange &&
+                        control.trackingMouth == VRC_AnimatorTrackingControl.TrackingType.Animation)
                         control.trackingMouth = VRC_AnimatorTrackingControl.TrackingType.NoChange;
                 }
             }

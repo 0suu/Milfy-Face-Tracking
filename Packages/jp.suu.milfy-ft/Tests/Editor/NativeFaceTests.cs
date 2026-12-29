@@ -210,6 +210,27 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
+        public void TongueGestureCanRestoreTrackingAfterANonFacialState()
+        {
+            var machine = fx.AddLayer(LayerPriority.Default, "Action").StateMachine;
+            var pause = machine.AddState("Pause");
+            var stop = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            stop.trackingMouth = Tracking.Animation;
+            pause.Behaviours = pause.Behaviours.Add(stop);
+
+            var clip = VirtualClip.Create("Reset tongue");
+            clip.SetFloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.TongueLeft", AnimationCurve.Constant(0, 1, 0));
+            var resume = machine.AddState("Resume", clip);
+            var restore = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
+            restore.trackingMouth = Tracking.Tracking;
+            resume.Behaviours = resume.Behaviours.Add(restore);
+
+            NativeFacePlugin.Install(fx, new[] { fx }, avatar);
+            Assert.AreEqual(Tracking.Animation, stop.trackingMouth);
+            Assert.AreEqual(Tracking.Tracking, restore.trackingMouth);
+        }
+
+        [Test]
         public void IdleAndAfkCannotOverrideModeButRetainBodyControls()
         {
             var machine = fx.AddLayer(LayerPriority.Default, "Original").StateMachine;
