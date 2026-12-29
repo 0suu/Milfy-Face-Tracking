@@ -58,26 +58,35 @@ namespace Suu.MilfyFT.Editor
                 Behavior(EyesSet, Target.ApplyToBlendshape, "EyeClosedSquintCorrective" + side,
                     $"EyeClosed{side} * EyeSquint{side}");
 
-            // Bend the tip only during the final third, after it has passed through the lips.
-            const string tip = "clamp((TongueOut - 0.7) / 0.3, 0, 1)";
-            const string lowerLip = "0.32 * clamp(1 - JawOpen + MouthClosed, 0, 1) * clamp((TongueOut - 0.4) / 0.6, 0, 1)";
-            foreach (var (direction, opposite) in new[] { ("Left", "Right"), ("Right", "Left"), ("Up", "Down"), ("Down", "Up") })
-            {
-                string bend = $"(Tongue{direction} - Tongue{opposite}) * {tip}";
-                Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + direction, bend);
-                // Make room on the same side without adding to an already lowered lip.
-                if (direction is "Left" or "Right")
-                    Behavior(FaceSet, Target.LimitBlendshapeMin, "MouthLowerDown" + direction,
-                        $"{lowerLip} + 0.36 * max(0, {bend})");
-            }
+            // The stock poses include teeth, jaw and lips. Crossfade the tracked jaw out once,
+            // even if the tracker is sending both JawOpen and MouthClosed.
+            const string amount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
+            const string jaw = "clamp(JawOpen - MouthClosed, 0, 1)";
+            const string closed = "clamp(1 - 4 * " + jaw + ", 0, 1)";
+            const string wide = "clamp((" + jaw + " - 0.25) / 0.75, 0, 1)";
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "JawOpen", $"JawOpen * (1 - {amount})");
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed", $"min(MouthClosed, JawOpen) * (1 - {amount})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_1", $"{amount} * {closed}");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_2", $"{amount} * (1 - {closed} - {wide})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_3", $"{amount} * {wide}");
 
-            // At 25% the tip rests just behind the lower teeth. The next frames lift, extend, then bend it.
-            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", "0.25 + 0.75 * max(0, (TongueOut - 0.1) / 0.9)");
-            // On Milfy, MouthClosed is the inverse of JawOpen. The SDK clamps both limits to [0, 1].
-            // Share the ramp so a closing mouth cannot cancel the first part of the opening.
-            const string opening = "clamp((TongueOut - 0.1) * 1.6, 0, 0.32)";
-            Behavior(FaceSet, Target.LimitBlendshapeMin, "JawOpen", opening);
-            Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed", $"JawOpen - {opening}");
+            // Keep only the tucked rest frame of TongueOut. Lift the tip over the lower lip
+            // in transit, with no extra translation or rotation at either endpoint.
+            const string lift = "max(0, 1 - abs(TongueOut - 0.55) / 0.45)";
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", $"0.25 * (1 - {amount})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_position_up", $"0.35 * {lift}");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_angle_up", $"0.4 * {lift}");
+
+            const string tip = "clamp((TongueOut - 0.7) / 0.3, 0, 1)";
+            foreach (string side in new[] { "Left", "Right" })
+            {
+                string opposite = side == "Left" ? "Right" : "Left";
+                string bend = $"(Tongue{side} - Tongue{opposite}) * {tip}";
+                Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + side, $"0.8 * {bend}");
+                Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthLowerDown" + side, $"1 - 0.8 * {amount}");
+            }
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueUp", $"(TongueUp - TongueDown) * {tip} * (0.32 + 0.42 * {jaw})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueDown", $"(TongueDown - TongueUp) * {tip}");
 
             // Visemes and LipFunnel also lower the tongue. Leave only the opening the jaw hasn't used.
             const string lipLimit = "(0.45 - TongueOut) / 0.35";
@@ -89,6 +98,8 @@ namespace Suu.MilfyFT.Editor
 
             void Behavior(string set, Target target, string shape, string expression)
             {
+                if (body.sharedMesh.GetBlendShapeIndex(shape) < 0)
+                    throw new InvalidOperationException($"MilfyのBodyに必要な形状 {shape} がありません。");
                 avatar.faceTrackingParameterBehaviors.Add(new Avatar.FaceTrackingParameterBehavior
                 {
                     targetMode = target, targetBlendshapeName = shape, weightBlendSetName = set,

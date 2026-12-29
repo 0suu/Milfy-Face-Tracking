@@ -22,6 +22,7 @@ namespace Suu.MilfyFT.Tests
         private Mesh mesh;
         private VirtualAnimatorController fx;
         private string[] shapes;
+        private static readonly string[] StockTongue = { "tongue_1", "tongue_2", "tongue_3", "tongue_position_up", "tongue_angle_up" };
 
         [SetUp]
         public void Setup()
@@ -34,7 +35,7 @@ namespace Suu.MilfyFT.Tests
             shapes = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
                 .m_MeshDataList.Single().m_ShapeNames.ToArray();
             mesh = new Mesh { name = "Body", vertices = new[] { Vector3.zero } };
-            foreach (string name in shapes.Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "tongue_2", "eyebrow_sad",
+            foreach (string name in shapes.Concat(StockTongue).Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "eyebrow_sad",
                 "eye_wink_1_L", "eye_blink_2", "eye_blink_1", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右",
                 "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1", "TonguePiercing" }))
                 mesh.AddBlendShapeFrame(name, 100, new[] { Vector3.up }, null, null);
@@ -88,7 +89,7 @@ namespace Suu.MilfyFT.Tests
                 .Concat(avatar.faceTrackingParameterBehaviors
                     .Where(b => b.targetMode == Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape)
                     .Select(b => b.targetBlendshapeName)).Distinct();
-            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }), outputs);
+            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }).Concat(StockTongue), outputs);
         }
 
         [Test]
@@ -115,7 +116,7 @@ namespace Suu.MilfyFT.Tests
             var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
             Assert.IsEmpty(face.faceTrackingBlendshapeNames[(int)Key.TongueOut]);
             var controls = avatar.faceTrackingParameterBehaviors.Where(b => b.weightBlendSetName == NativeFace.FaceSet);
-            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMin,
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax,
                 controls.Single(b => b.targetBlendshapeName == "JawOpen").targetMode);
             foreach (var name in avatar.VisemeBlendShapes.Concat(new[] { "MouthClosed", "LipFunnel", "LipPucker" }))
             {
@@ -147,30 +148,42 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
-        public void ClosingAndSpeakingRespectTheTrackedJawOpening()
+        public void StockTongueSharesJawOpeningWithoutDrivingTheExtendedFtShape()
         {
+            const string amount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
+            const string closed = "clamp(1 - 4 * clamp(JawOpen - MouthClosed, 0, 1), 0, 1)";
+            const string wide = "clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.25) / 0.75, 0, 1)";
             string Expression(string shape) => avatar.faceTrackingParameterBehaviors
                 .Single(b => b.targetBlendshapeName == shape).customExpression;
-            Assert.AreEqual("clamp((TongueOut - 0.1) * 1.6, 0, 0.32)", Expression("JawOpen"));
-            Assert.AreEqual("JawOpen - " + Expression("JawOpen"), Expression("MouthClosed"));
-            Assert.AreEqual("0.25 + 0.75 * max(0, (TongueOut - 0.1) / 0.9)", Expression("TongueOut"));
-            foreach (var shape in avatar.VisemeBlendShapes.Append("LipFunnel"))
-                Assert.AreEqual("min(1 - JawOpen + MouthClosed, (0.45 - TongueOut) / 0.35)", Expression(shape));
+            Assert.AreEqual($"{amount} * {closed}", Expression("tongue_1"));
+            Assert.AreEqual($"{amount} * (1 - {closed} - {wide})", Expression("tongue_2"));
+            Assert.AreEqual($"{amount} * {wide}", Expression("tongue_3"));
+            Assert.AreEqual($"JawOpen * (1 - {amount})", Expression("JawOpen"));
+            Assert.AreEqual($"min(MouthClosed, JawOpen) * (1 - {amount})", Expression("MouthClosed"));
+            Assert.AreEqual($"0.25 * (1 - {amount})", Expression("TongueOut"));
         }
 
-        [TestCase("Left", "Right")]
-        [TestCase("Right", "Left")]
-        public void TongueMakesRoomOnTheSameSideWithoutAddingToLipTracking(string side, string opposite)
+        [Test]
+        public void TongueLiftIsConfinedToTheTransition()
+        {
+            foreach (var name in new[] { "tongue_position_up", "tongue_angle_up" })
+            {
+                var lift = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == name);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape, lift.targetMode);
+                StringAssert.EndsWith("max(0, 1 - abs(TongueOut - 0.55) / 0.45)", lift.customExpression);
+            }
+        }
+
+        [TestCase("Left")]
+        [TestCase("Right")]
+        public void TrackedLowerLipDoesNotPullAwayFromTheStockTongue(string side)
         {
             string name = "MouthLowerDown" + side;
             var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
             CollectionAssert.Contains(face.faceTrackingBlendshapeNames, name);
             var limit = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == name);
-            Assert.AreEqual(NativeFace.FaceSet, limit.weightBlendSetName);
-            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMin, limit.targetMode);
-            StringAssert.Contains("1 - JawOpen + MouthClosed", limit.customExpression);
-            StringAssert.Contains("TongueOut - 0.4", limit.customExpression);
-            StringAssert.Contains($"max(0, (Tongue{side} - Tongue{opposite})", limit.customExpression);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax, limit.targetMode);
+            Assert.AreEqual("1 - 0.8 * clamp((TongueOut - 0.1) / 0.9, 0, 1)", limit.customExpression);
         }
 
         [TestCase("Left", "Right", 0, -1)]
