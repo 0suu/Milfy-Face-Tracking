@@ -5,6 +5,7 @@ using UnityEngine;
 using VRC.SDKBase;
 using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
 using Key = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingKey;
+using Target = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.ParameterBehaviorTargetMode;
 using Set = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor.FaceTrackingBlendshapesSet;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Suu.MilfyFT.Editor.Tests")]
@@ -40,7 +41,7 @@ namespace Suu.MilfyFT.Editor
             // The SDK takes the strongest contribution when several keys share a target.
             foreach (Key key in Enum.GetValues(typeof(Key)))
             {
-                if (key == Key.Max) continue;
+                if (key == Key.Max || key == Key.TongueOut) continue;
                 string shape = MilfyShape(key);
                 if (body.sharedMesh.GetBlendShapeIndex(shape) < 0) continue;
                 var set = shape.StartsWith("Eye", StringComparison.Ordinal) ? eyes : face;
@@ -53,16 +54,31 @@ namespace Suu.MilfyFT.Editor
             avatar.faceTrackingBlendshapesSetList = new List<Set> { eyes, face, voice };
             avatar.faceTrackingParameterBehaviors = new List<Avatar.FaceTrackingParameterBehavior>();
             foreach (string side in new[] { "Left", "Right" })
+                Behavior(EyesSet, Target.ApplyToBlendshape, "EyeClosedSquintCorrective" + side,
+                    $"EyeClosed{side} * EyeSquint{side}");
+
+            // The first third raises the tongue behind the teeth. Leave small idle inputs alone.
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueOut", "(TongueOut - 0.1) / 0.9");
+            // MouthClosed reverses JawOpen on Milfy. Make room without adding to an already open jaw.
+            Behavior(FaceSet, Target.LimitBlendshapeMin, "JawOpen", "clamp((TongueOut - 0.1) * 1.6, 0, 0.32)");
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed",
+                "max(0, JawOpen - 0.32) + clamp((0.3 - TongueOut) * 5, 0, 1)");
+
+            // Audio shapes and pursed lips also displace the tongue and teeth.
+            foreach (string shape in avatar.VisemeBlendShapes.Distinct().Concat(new[] { "LipFunnel", "LipPucker" }))
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "(0.45 - TongueOut) / 0.35");
+            foreach (string shape in new[] { "MouthLeft", "MouthRight", "JawLeft", "JawRight", "JawForward" })
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "max(0.35, 1.1 - TongueOut)");
+
+            void Behavior(string set, Target target, string shape, string expression)
             {
                 avatar.faceTrackingParameterBehaviors.Add(new Avatar.FaceTrackingParameterBehavior
                 {
-                    targetMode = Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape,
-                    targetBlendshapeName = "EyeClosedSquintCorrective" + side,
-                    weightBlendSetName = EyesSet,
-                    combineMode = Avatar.ParameterBehaviorCombineMode.Custom,
-                    customExpression = $"EyeClosed{side} * EyeSquint{side}"
+                    targetMode = target, targetBlendshapeName = shape, weightBlendSetName = set,
+                    combineMode = Avatar.ParameterBehaviorCombineMode.Custom, customExpression = expression
                 });
             }
+
             avatar.lipSync = VRC_AvatarDescriptor.LipSyncStyle.VisemeBlendShapeFaceTracking;
             avatar.visemeDampenMode = Avatar.VisemeDampenMode.DampenVisemes;
             avatar.visemeDampenAmount = 1;

@@ -78,10 +78,48 @@ namespace Suu.MilfyFT.Tests
             CollectionAssert.AreEqual(avatar.VisemeBlendShapes, voice.visemeBlendshapeNames);
             Assert.IsTrue(eyes.faceTrackingBlendshapeNames.Where(s => s != "").All(s => s.StartsWith("Eye")));
             Assert.IsFalse(face.faceTrackingBlendshapeNames.Any(s => s.StartsWith("Eye")));
-            Assert.IsTrue(avatar.faceTrackingParameterBehaviors.All(b => b.weightBlendSetName == NativeFace.EyesSet));
+            foreach (var behavior in avatar.faceTrackingParameterBehaviors)
+            {
+                Assert.AreEqual(behavior.targetBlendshapeName.StartsWith("Eye") ? NativeFace.EyesSet : NativeFace.FaceSet,
+                    behavior.weightBlendSetName);
+                Assert.GreaterOrEqual(mesh.GetBlendShapeIndex(behavior.targetBlendshapeName), 0);
+            }
             var outputs = sets.SelectMany(s => s.faceTrackingBlendshapeNames).Where(s => s != "")
-                .Concat(avatar.faceTrackingParameterBehaviors.Select(b => b.targetBlendshapeName)).Distinct();
+                .Concat(avatar.faceTrackingParameterBehaviors
+                    .Where(b => b.targetMode == Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape)
+                    .Select(b => b.targetBlendshapeName)).Distinct();
             CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }), outputs);
+        }
+
+        [Test]
+        public void TongueClearsTeethBeforeProtrudingAndLimitsSpeechOnlyInFullMode()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
+                .m_MeshDataList.Single().GetBlendShape("TongueOut");
+            var frames = data.m_UnityBlendShapeData.m_Frames;
+            Assert.AreEqual(3, frames.Length);
+            Assert.AreEqual(3, data.m_FbxBlendShapeData.m_Frames.Length);
+            for (int i = 0; i < frames.Length; i++)
+            {
+                Assert.AreEqual(100f * (i + 1) / 3, frames[i].m_FrameWeight, 0.001);
+                Assert.AreEqual(frames[i].m_VertexIndices.Count, frames[i].m_DeltaVertices.Count);
+            }
+            // Milfy's mesh has +Z up and -Y forward.
+            Assert.Greater(frames[0].m_DeltaVertices.Max(v => v.z), 0.003f);
+            Assert.Greater(frames[0].m_DeltaVertices.Min(v => v.y), -0.003f);
+            Assert.Less(frames[2].m_DeltaVertices.Min(v => v.y), -0.012f);
+
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            Assert.IsEmpty(face.faceTrackingBlendshapeNames[(int)Key.TongueOut]);
+            var controls = avatar.faceTrackingParameterBehaviors.Where(b => b.weightBlendSetName == NativeFace.FaceSet);
+            Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMin,
+                controls.Single(b => b.targetBlendshapeName == "JawOpen").targetMode);
+            foreach (var name in avatar.VisemeBlendShapes.Concat(new[] { "MouthClosed", "LipFunnel", "LipPucker" }))
+            {
+                var limit = controls.Single(b => b.targetBlendshapeName == name);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax, limit.targetMode);
+                StringAssert.Contains("TongueOut", limit.customExpression);
+            }
         }
 
         [Test]
