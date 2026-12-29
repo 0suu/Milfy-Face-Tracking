@@ -50,6 +50,8 @@ namespace Suu.MilfyFT.Editor
                 if (body.sharedMesh.GetBlendShapeIndex(shape) < 0) continue;
                 var set = shape.StartsWith("Eye", StringComparison.Ordinal) ? eyes : face;
                 set.faceTrackingBlendshapeNames[(int)key] = shape;
+                if (key is Key.MouthStretchLeft or Key.MouthStretchRight)
+                    set.faceTrackingBlendshapeMultipliers[(int)key] = 0.6f;
             }
             // The left and right brow shapes already include the shared BrowInnerUp movement.
             avatar.enableFaceTracking = true;
@@ -145,8 +147,10 @@ namespace Suu.MilfyFT.Editor
             Key.MouthUpperRight or Key.MouthLowerRight => "MouthRight",
             Key.MouthCornerPullLeft or Key.MouthCornerSlantLeft => "MouthSmileLeft",
             Key.MouthCornerPullRight or Key.MouthCornerSlantRight => "MouthSmileRight",
-            Key.MouthFrownLeft or Key.MouthStretchLeft => "MouthSadLeft",
-            Key.MouthFrownRight or Key.MouthStretchRight => "MouthSadRight",
+            Key.MouthFrownLeft => "MouthSadLeft",
+            Key.MouthFrownRight => "MouthSadRight",
+            Key.MouthStretchLeft => "mouth_wide_L",
+            Key.MouthStretchRight => "mouth_wide_R",
             Key.LipPuckerUpperLeft or Key.LipPuckerUpperRight or Key.LipPuckerLowerLeft or Key.LipPuckerLowerRight => "LipPucker",
             Key.LipFunnelUpperLeft or Key.LipFunnelUpperRight or Key.LipFunnelLowerLeft or Key.LipFunnelLowerRight => "LipFunnel",
             _ => key.ToString()

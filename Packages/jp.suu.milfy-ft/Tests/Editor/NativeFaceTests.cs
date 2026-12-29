@@ -22,6 +22,7 @@ namespace Suu.MilfyFT.Tests
         private Mesh mesh;
         private VirtualAnimatorController fx;
         private string[] shapes;
+        private static readonly string[] StockStretch = { "mouth_wide_L", "mouth_wide_R" };
         private static readonly string[] StockTongue = { "tongue_1", "tongue_2", "tongue_3", "tongue_position_up", "tongue_angle_up" };
 
         [SetUp]
@@ -35,7 +36,7 @@ namespace Suu.MilfyFT.Tests
             shapes = AssetDatabase.LoadAssetAtPath<BlendShapeDataSO>(MilfyFtSetupService.DataPath)
                 .m_MeshDataList.Single().m_ShapeNames.ToArray();
             mesh = new Mesh { name = "Body", vertices = new[] { Vector3.zero } };
-            foreach (string name in shapes.Concat(StockTongue).Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "eyebrow_sad",
+            foreach (string name in shapes.Concat(StockTongue).Concat(StockStretch).Concat(avatar.VisemeBlendShapes).Concat(new[] { "mouth_Λ", "mouth_a_1", "eyebrow_sad",
                 "eye_wink_1_L", "eye_blink_2", "eye_blink_1", "eye_smile_1", "vrc.blink", "eyelid_down", "lower_eyelid_up_1", "ウィンク右",
                 "eye_shiitake", "eye_heart", "highlight_1_star", "pupil_heart", "extra_tear_1", "TonguePiercing" }))
                 mesh.AddBlendShapeFrame(name, 100, new[] { Vector3.up }, null, null);
@@ -89,7 +90,18 @@ namespace Suu.MilfyFT.Tests
                 .Concat(avatar.faceTrackingParameterBehaviors
                     .Where(b => b.targetMode == Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape)
                     .Select(b => b.targetBlendshapeName)).Distinct();
-            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }).Concat(StockTongue), outputs);
+            CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }).Concat(StockTongue).Concat(StockStretch), outputs);
+        }
+
+        [TestCase(Key.MouthStretchLeft, Key.MouthFrownLeft, "mouth_wide_L", "MouthSadLeft")]
+        [TestCase(Key.MouthStretchRight, Key.MouthFrownRight, "mouth_wide_R", "MouthSadRight")]
+        public void StretchWidensWithoutLoweringTheCorner(Key stretch, Key frown, string wide, string sad)
+        {
+            var face = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.FaceSet);
+            Assert.AreEqual(wide, face.faceTrackingBlendshapeNames[(int)stretch]);
+            Assert.AreEqual(0.6f, face.faceTrackingBlendshapeMultipliers[(int)stretch]);
+            Assert.AreEqual(sad, face.faceTrackingBlendshapeNames[(int)frown]);
+            Assert.AreEqual(1f, face.faceTrackingBlendshapeMultipliers[(int)frown]);
         }
 
         [Test]
