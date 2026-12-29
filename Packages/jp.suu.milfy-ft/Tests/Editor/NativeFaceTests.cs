@@ -93,6 +93,22 @@ namespace Suu.MilfyFT.Tests
             CollectionAssert.AreEquivalent(shapes.Except(new[] { "BrowInnerUp" }).Concat(StockTongue).Concat(StockStretch), outputs);
         }
 
+        [TestCase("Left")]
+        [TestCase("Right")]
+        public void VerticalLidOffsetsFadeWithTheSameEyeOnly(string side)
+        {
+            var eyes = avatar.faceTrackingBlendshapesSetList.Single(s => s.setName == NativeFace.EyesSet);
+            foreach (string direction in new[] { "Up", "Down" })
+            {
+                string look = "EyeLook" + direction + side;
+                CollectionAssert.Contains(eyes.faceTrackingBlendshapeNames, look);
+                var limit = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == look);
+                Assert.AreEqual(NativeFace.EyesSet, limit.weightBlendSetName);
+                Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax, limit.targetMode);
+                Assert.AreEqual($"{look} * clamp(4 * (1 - EyeClosed{side}), 0, 1)", limit.customExpression);
+            }
+        }
+
         [TestCase(Key.MouthStretchLeft, Key.MouthFrownLeft, "mouth_wide_L", "MouthSadLeft")]
         [TestCase(Key.MouthStretchRight, Key.MouthFrownRight, "mouth_wide_R", "MouthSadRight")]
         public void StretchWidensWithoutLoweringTheCorner(Key stretch, Key frown, string wide, string sad)

@@ -106,6 +106,14 @@ namespace Suu.MilfyFT.Editor
             foreach (string shape in new[] { "MouthLeft", "MouthRight", "JawLeft", "JawRight", "JawForward" })
                 Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "max(0.35, 1.1 - TongueOut)");
 
+            // Fade only the lid offsets near full closure. Eye rotation stays with Eye Look.
+            foreach (string side in new[] { "Left", "Right" })
+            foreach (string direction in new[] { "Up", "Down" })
+            {
+                string look = "EyeLook" + direction + side;
+                Behavior(EyesSet, Target.LimitBlendshapeMax, look, $"{look} * clamp(4 * (1 - EyeClosed{side}), 0, 1)");
+            }
+
             void Behavior(string set, Target target, string shape, string expression)
             {
                 if (body.sharedMesh.GetBlendShapeIndex(shape) < 0)
