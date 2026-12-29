@@ -100,9 +100,18 @@ namespace Suu.MilfyFT.Editor
             const string funnelLimit = "min(1 - " + jaw + ", " + lipLimit + ")";
             const string rounded = "min(" + funnel + ", " + funnelLimit + ")";
             Behavior(FaceSet, Target.LimitBlendshapeMax, "LipFunnel", funnelLimit);
-            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipPucker", $"min(1 - {rounded}, {lipLimit})");
+            // Keep some clearance in the upper lip as both funnel and pucker pull it inward.
+            const string puckerLimit = "min(1 - 1.35 * " + rounded + ", " + lipLimit + ")";
+            Behavior(FaceSet, Target.LimitBlendshapeMax, "LipPucker", puckerLimit);
+
+            // The stock ou also narrows the mouth. Keep the tighter of the jaw and pucker limits.
+            const string pucker = "max(max(LipPuckerUpperLeft, LipPuckerUpperRight), max(LipPuckerLowerLeft, LipPuckerLowerRight))";
+            string ou = avatar.VisemeBlendShapes[(int)VRC_AvatarDescriptor.Viseme.ou];
             foreach (string shape in avatar.VisemeBlendShapes.Distinct())
-                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, $"min(1 - {jaw} - {rounded}, {lipLimit})");
+            {
+                string reserve = shape == ou ? $"max({jaw}, 0.5 * min({pucker}, {puckerLimit}))" : jaw;
+                Behavior(FaceSet, Target.LimitBlendshapeMax, shape, $"min(1 - {reserve} - {rounded}, {lipLimit})");
+            }
             foreach (string shape in new[] { "MouthLeft", "MouthRight", "JawLeft", "JawRight", "JawForward" })
                 Behavior(FaceSet, Target.LimitBlendshapeMax, shape, "max(0.35, 1.1 - TongueOut)");
 

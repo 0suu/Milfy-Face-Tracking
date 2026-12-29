@@ -240,9 +240,15 @@ namespace Suu.MilfyFT.Tests
                 b.targetBlendshapeName == target && b.targetMode == Avatar.ParameterBehaviorTargetMode.LimitBlendshapeMax)
                 .customExpression;
             string rounded = $"min({strongest}, {Limit("LipFunnel")})";
-            StringAssert.StartsWith($"min(1 - {rounded},", Limit("LipPucker"));
-            foreach (string shape in avatar.VisemeBlendShapes)
-                StringAssert.StartsWith($"min(1 - clamp(JawOpen - MouthClosed, 0, 1) - {rounded},", Limit(shape));
+            const string lipLimit = "(0.45 - TongueOut) / 0.35";
+            Assert.AreEqual($"min(1 - 1.35 * {rounded}, {lipLimit})", Limit("LipPucker"));
+
+            string ou = avatar.VisemeBlendShapes[(int)VRC_AvatarDescriptor.Viseme.ou];
+            const string jaw = "clamp(JawOpen - MouthClosed, 0, 1)";
+            const string pucker = "max(max(LipPuckerUpperLeft, LipPuckerUpperRight), max(LipPuckerLowerLeft, LipPuckerLowerRight))";
+            Assert.AreEqual($"min(1 - max({jaw}, 0.5 * min({pucker}, {Limit("LipPucker")})) - {rounded}, {lipLimit})", Limit(ou));
+            foreach (string shape in avatar.VisemeBlendShapes.Where(name => name != ou))
+                Assert.AreEqual($"min(1 - {jaw} - {rounded}, {lipLimit})", Limit(shape));
         }
 
         [Test]
