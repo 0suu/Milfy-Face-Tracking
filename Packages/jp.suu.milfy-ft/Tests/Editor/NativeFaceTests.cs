@@ -176,17 +176,20 @@ namespace Suu.MilfyFT.Tests
             Assert.That(WidthChange(3, 4188, 4420), Is.InRange(0.001f, 0.0035f));
         }
 
+        private const string ToNormal = "clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.15) / 0.30, 0, 1)";
+        private const string ToWide = "clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.45) / 0.55, 0, 1)";
+        private const string TongueOpening = "(0.25 * " + ToNormal + " + 0.75 * " + ToWide + ")";
+
         [Test]
-        public void StockTongueSharesJawOpeningWithoutDrivingTheExtendedFtShape()
+        public void TongueStaysClosedUntilFifteenPercentAndReachesNormalAtFortyFive()
         {
             const string amount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
-            const string closed = "clamp(1 - 4 * clamp(JawOpen - MouthClosed, 0, 1), 0, 1)";
-            const string wide = "clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.25) / 0.75, 0, 1)";
             string Expression(string shape) => avatar.faceTrackingParameterBehaviors
                 .Single(b => b.targetBlendshapeName == shape).customExpression;
-            Assert.AreEqual($"{amount} * {closed}", Expression("tongue_1"));
-            Assert.AreEqual($"{amount} * (1 - {closed} - {wide})", Expression("tongue_2"));
-            Assert.AreEqual($"{amount} * {wide}", Expression("tongue_3"));
+            Assert.AreEqual($"{amount} * (1 - {ToNormal})", Expression("tongue_1"));
+            Assert.AreEqual($"{amount} * ({ToNormal} - {ToWide})", Expression("tongue_2"));
+            Assert.AreEqual($"{amount} * {ToWide}", Expression("tongue_3"));
+            StringAssert.EndsWith($"(0.32 + 0.42 * {TongueOpening})", Expression("TongueUp"));
             Assert.AreEqual($"JawOpen * (1 - {amount})", Expression("JawOpen"));
             Assert.AreEqual($"min(MouthClosed, JawOpen) * (1 - {amount})", Expression("MouthClosed"));
             Assert.AreEqual($"0.25 * (1 - {amount})", Expression("TongueOut"));
@@ -212,7 +215,8 @@ namespace Suu.MilfyFT.Tests
                 var correction = avatar.faceTrackingParameterBehaviors.Single(b => b.targetBlendshapeName == "MilfyFT_TongueMouthWidth");
                 Assert.AreEqual(NativeFace.FaceSet, correction.weightBlendSetName);
                 Assert.AreEqual(Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape, correction.targetMode);
-                Assert.AreEqual("0.35 * clamp((TongueOut - 0.1) / 0.9, 0, 1) * clamp((clamp(JawOpen - MouthClosed, 0, 1) - 0.1) / 0.45, 0, 1)", correction.customExpression);
+                Assert.AreEqual($"0.35 * clamp((TongueOut - 0.1) / 0.9, 0, 1) * clamp(({TongueOpening} - 0.1) / 0.45, 0, 1)",
+                    correction.customExpression);
                 var delta = new Vector3[4];
                 body.sharedMesh.GetBlendShapeFrameVertices(body.sharedMesh.GetBlendShapeIndex(correction.targetBlendshapeName), 0, delta, null, null);
                 CollectionAssert.AreEqual(new[] { Vector3.right, Vector3.left, Vector3.zero, Vector3.zero }, delta);

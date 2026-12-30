@@ -193,7 +193,7 @@ namespace Suu.MilfyFT.Editor
                 targetMode = Avatar.ParameterBehaviorTargetMode.ApplyToBlendshape,
                 targetBlendshapeName = correction, weightBlendSetName = NativeFace.FaceSet,
                 combineMode = Avatar.ParameterBehaviorCombineMode.Custom,
-                customExpression = $"0.35 * {NativeFace.TongueAmount} * clamp(({NativeFace.JawOpening} - 0.1) / 0.45, 0, 1)"
+                customExpression = $"0.35 * {NativeFace.TongueAmount} * clamp(({NativeFace.TongueOpening} - 0.1) / 0.45, 0, 1)"
             });
         }
 

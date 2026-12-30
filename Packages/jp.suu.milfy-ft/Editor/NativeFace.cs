@@ -24,6 +24,12 @@ namespace Suu.MilfyFT.Editor
         internal const string TongueAmount = "clamp((TongueOut - 0.1) / 0.9, 0, 1)";
         internal const string JawOpening = "clamp(JawOpen - MouthClosed, 0, 1)";
 
+        // Hold tongue_1 through 15%, reach tongue_2 at 45%, then blend toward tongue_3.
+        private const string ToNormal = "clamp((" + JawOpening + " - 0.15) / 0.30, 0, 1)";
+        private const string ToWide = "clamp((" + JawOpening + " - 0.45) / 0.55, 0, 1)";
+        // The stock poses correspond to 0%, 25% and 100% opening for lip width and tip clearance.
+        internal const string TongueOpening = "(0.25 * " + ToNormal + " + 0.75 * " + ToWide + ")";
+
         internal static bool ValidVisemes(Avatar avatar)
         {
             var mesh = avatar.VisemeSkinnedMesh.sharedMesh;
@@ -67,13 +73,11 @@ namespace Suu.MilfyFT.Editor
             // even if the tracker is sending both JawOpen and MouthClosed.
             const string amount = TongueAmount;
             const string jaw = JawOpening;
-            const string closed = "clamp(1 - 4 * " + jaw + ", 0, 1)";
-            const string wide = "clamp((" + jaw + " - 0.25) / 0.75, 0, 1)";
             Behavior(FaceSet, Target.LimitBlendshapeMax, "JawOpen", $"JawOpen * (1 - {amount})");
             Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthClosed", $"min(MouthClosed, JawOpen) * (1 - {amount})");
-            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_1", $"{amount} * {closed}");
-            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_2", $"{amount} * (1 - {closed} - {wide})");
-            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_3", $"{amount} * {wide}");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_1", $"{amount} * (1 - {ToNormal})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_2", $"{amount} * ({ToNormal} - {ToWide})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "tongue_3", $"{amount} * {ToWide}");
 
             // Keep only the tucked rest frame of TongueOut. Lift the tip over the lower lip
             // in transit, with no extra translation or rotation at either endpoint.
@@ -90,7 +94,7 @@ namespace Suu.MilfyFT.Editor
                 Behavior(FaceSet, Target.ApplyToBlendshape, "Tongue" + side, $"0.8 * {bend}");
                 Behavior(FaceSet, Target.LimitBlendshapeMax, "MouthLowerDown" + side, $"1 - 0.8 * {amount}");
             }
-            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueUp", $"(TongueUp - TongueDown) * {tip} * (0.32 + 0.42 * {jaw})");
+            Behavior(FaceSet, Target.ApplyToBlendshape, "TongueUp", $"(TongueUp - TongueDown) * {tip} * (0.32 + 0.42 * {TongueOpening})");
             Behavior(FaceSet, Target.ApplyToBlendshape, "TongueDown", $"(TongueDown - TongueUp) * {tip}");
 
             // All four funnel keys share one shape. Reserve its actual contribution before
