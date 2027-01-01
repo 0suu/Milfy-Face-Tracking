@@ -497,6 +497,16 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
+        public void SetupUsesEnglishMenuNames()
+        {
+            MilfyFtSetupService.InstallMenu(avatar.transform);
+            var root = avatar.transform.Find("Milfy FT");
+            Assert.AreEqual("Face Tracking", root.GetComponent<ModularAvatarMenuItem>().label);
+            CollectionAssert.AreEqual(new[] { "Full", "Eyes Only", "Off", "Voice Lip Sync", "Expression Lock" },
+                root.Cast<Transform>().Select(item => item.name));
+        }
+
+        [Test]
         public void SetupAddsSavedExpressionSuppressionToggleEnabledByDefault()
         {
             MilfyFtSetupService.InstallMenu(avatar.transform);
@@ -506,7 +516,7 @@ namespace Suu.MilfyFT.Tests
             Assert.IsFalse(parameter.localOnly);
             Assert.IsTrue(parameter.saved && parameter.hasExplicitDefaultValue);
             Assert.AreEqual(1, parameter.defaultValue);
-            var toggle = menu.transform.Find("表情変更を抑制").GetComponent<ModularAvatarMenuItem>();
+            var toggle = menu.transform.Find("Expression Lock").GetComponent<ModularAvatarMenuItem>();
             Assert.IsFalse(toggle.automaticValue);
             Assert.AreEqual(VRCExpressionsMenu.Control.ControlType.Toggle, toggle.Control.type);
             Assert.AreEqual(parameter.nameOrPrefix, toggle.Control.parameter.name);

@@ -164,7 +164,7 @@ namespace Suu.MilfyFT.Editor
             menu.transform.SetParent(avatar, false);
             var root = menu.AddComponent<ModularAvatarMenuItem>();
             root.Control = new VRCExpressionsMenu.Control { type = VRCExpressionsMenu.Control.ControlType.SubMenu };
-            root.label = "顔トラ";
+            root.label = "Face Tracking";
             root.MenuSource = SubmenuSource.Children;
             menu.AddComponent<ModularAvatarMenuInstaller>();
             var parameters = menu.AddComponent<ModularAvatarParameters>();
@@ -182,11 +182,11 @@ namespace Suu.MilfyFT.Editor
                     defaultValue = 1, hasExplicitDefaultValue = true
                 });
             }
-            Toggle("フル", NativeFace.Mode, NativeFace.Full);
-            Toggle("目のみ", NativeFace.Mode, NativeFace.EyesOnly);
-            Toggle("オフ", NativeFace.Mode, NativeFace.Off);
-            Toggle("音声リップシンク", NativeFace.Voice, 1);
-            Toggle("表情変更を抑制", NativeFace.SuppressExpressions, 1);
+            Toggle("Full", NativeFace.Mode, NativeFace.Full);
+            Toggle("Eyes Only", NativeFace.Mode, NativeFace.EyesOnly);
+            Toggle("Off", NativeFace.Mode, NativeFace.Off);
+            Toggle("Voice Lip Sync", NativeFace.Voice, 1);
+            Toggle("Expression Lock", NativeFace.SuppressExpressions, 1);
             Undo.RegisterCreatedObjectUndo(menu, "Add Milfy FT menu");
 
             void Toggle(string label, string parameter, int value)

@@ -1,6 +1,6 @@
 # Milfy Face Tracking 2.0
 
-Milfy v1.5.0向けのVRChatネイティブフェイストラッキング設定です。フル追跡・目のみ・オフを選べます。
+Milfy v1.5.0向けのVRChatネイティブフェイストラッキング設定です。追跡範囲を切り替えて使えます。
 
 [VPMパッケージ一覧](https://suu31.net/vpm/) ・ [導入手順と設定](Packages/jp.suu.milfy-ft/README.md)
 
@@ -8,9 +8,9 @@ Milfy v1.5.0向けのVRChatネイティブフェイストラッキング設定�
 
 1. Unity 2022.3のプロジェクトにMilfy本体と本パッケージを導入します。Avatars SDK 3.10.7以上、Modular Avatar、NDMF、BlendShareを使用します。
 2. Hierarchyで未導入のMilfyを選び、`Tools/Milfy Face Tracking/Setup` から「複製してセットアップ」を実行します。
-3. VRChatの「顔トラ」で「フル」「目のみ」「オフ」のいずれかを選びます。「音声リップシンク」は独立して切り替えられます。
+3. VRChatの「Face Tracking」で「Full」（顔全体）、「Eyes Only」（目のみ）、「Off」（追跡停止）を選びます。「Voice Lip Sync」で音声リップシンクを切り替えられます。
 
-追跡中は手の表情では目を閉じず、しいたけやハイライトなどの装飾は残ります。目のみモードでは口を手の表情で動かせます。
+「Expression Lock」は初期値オンで、手の表情と追跡が干渉するのを防ぎます。「Eyes Only」では手の表情で口を動かせます。顔トラ中も手でウィンクしたいときは「Expression Lock」をオフにしてください。
 
 **1.xとは互換性がありません。** 更新前にバックアップし、旧設定を含まないアバターから導入してください。
 
