@@ -1,11 +1,5 @@
 {
   "dependencies": {
-    "adjerry91.vrcft.templates": {
-      "version": "file:adjerry91.vrcft.templates",
-      "depth": 0,
-      "source": "embedded",
-      "dependencies": {}
-    },
     "com.autodesk.fbx": {
       "version": "4.2.1",
       "depth": 1,

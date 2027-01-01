@@ -1,36 +1,24 @@
-# Milfy Face Tracking
+# Milfy Face Tracking 2.0
 
-Milfy v1.5.0 向けの VRChat フェイストラッキング設定パッケージです。
+Milfy v1.5.0向けのVRChatネイティブフェイストラッキング設定です。追跡範囲を切り替えて使えます。
 
-[VPM パッケージ一覧](https://suu31.net/vpm/)
+[VPMパッケージ一覧](https://suu31.net/vpm/) ・ [導入手順と設定](Packages/jp.suu.milfy-ft/README.md)
 
-## 前提
+## 使い方
 
-- 未改変の Milfy v1.5.0
-- Unity 2022.3
-- VRChat SDK Avatars
-- Modular Avatar
-- BlendShare
-- Jerry's Templates 7.0.5
+1. Unity 2022.3のプロジェクトにMilfy本体と本パッケージを導入します。Avatars SDK 3.10.7以上、Modular Avatar、NDMF、BlendShareを使用します。
+2. Hierarchyで未導入のMilfyを選び、`Tools/Milfy Face Tracking/Setup` から「複製してセットアップ」を実行します。
+3. VRChatの「Face Tracking」で「Full」（顔全体）、「Eyes Only」（目のみ）、「Off」（追跡停止）を選びます。「Voice Lip Sync」で音声リップシンクを切り替えられます。
 
-依存パッケージは VCC で導入してください。
+「Expression Lock」は初期値オンで、手の表情と追跡が干渉するのを防ぎます。「Eyes Only」では手の表情で口を動かせます。顔トラ中も手でウィンクしたいときは「Expression Lock」をオフにしてください。
 
-## 導入
+**1.xとは互換性がありません。** 更新前にバックアップし、旧設定を含まないアバターから導入してください。
 
-1. VCC に配布ページで案内する VPM リポジトリ URL を追加します。
-2. VCC から **Milfy Face Tracking** をプロジェクトへ追加します。
-3. Unity 上部メニューから `Tools/suu_MifyFT/setup` を開きます。
-4. Hierarchy の Milfy をウィンドウへドラッグ＆ドロップします。
-5. **複製を作成してセットアップ** を押します。
+## クレジットとライセンス
 
-元の GameObject と FBX は変更しません。`_FT` が付いた複製側だけに、FT 用の Mesh と設定を追加します。
+- [ミルフィ Milfy](https://booth.pm/ja/items/6571299) ©有坂みと（@Mito_Arisaka）
+- [BlendShare](https://github.com/Tr1turbo/BlendShare) by Triturbo
 
-## 注意
+Milfy本体は付属しません。本パッケージに含まれるシェイプキーの差分データにも[Milfyの利用規約](https://drive.google.com/file/d/1YQ5MfqjJarzst3er1_DUrLo5Cv7Q8-FN/view?usp=sharing)が適用されます。商用利用の際は、上記のMilfyのクレジットを記載してください。
 
-- Milfy v1.5.0 の FBX が改変されていないことを確認してください。
-- Milfy 本体のモデルデータ・テクスチャはこのパッケージに含みません。
-- 既定口の補償は標準Milfyで初期ONになり、不要ならセットアップ画面でオフにできます。既定口なし・カスタム口では使用できません。
-
-## ライセンス
-
-このパッケージは MIT License です。含まれる第三者ライセンスは `Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md` を確認してください。
+Milfy FTのコードとドキュメントには[MITライセンス](Packages/jp.suu.milfy-ft/LICENSE.md)が適用されます。[第三者の権利表記](Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md)もご確認ください。

@@ -12,7 +12,12 @@
   "optionalUnityReferences": [
     "TestAssemblies"
   ],
-  "overrideReferences": false,
-  "precompiledReferences": [],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "VRCSDK3A.dll",
+    "VRCSDKBase.dll",
+    "System.Collections.Immutable.dll"
+  ],
   "autoReferenced": true
 }

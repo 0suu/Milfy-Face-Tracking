@@ -1,9 +1,9 @@
 {
   "name": "jp.suu.milfy-ft",
   "displayName": "Milfy Face Tracking",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "unity": "2022.3",
-  "description": "Face tracking setup for the unmodified Milfy avatar using Unified Expressions blendshapes.",
+  "description": "Native VRChat face and eye tracking for Milfy with gesture-safe expression controls.",
   "author": {
     "name": "suu"
   },
@@ -15,9 +15,9 @@
     "modular-avatar"
   ],
   "vpmDependencies": {
-    "com.vrchat.avatars": ">=3.8.2 <4.0.0-a",
-    "nadena.dev.modular-avatar": ">=1.13.4 <2.0.0-a",
-    "com.triturbo.blendshare": ">=1.0.3 <2.0.0-a",
-    "adjerry91.vrcft.templates": "7.0.5"
+    "com.vrchat.avatars": ">=3.10.7 <4.0.0-a",
+    "nadena.dev.modular-avatar": ">=1.19.5 <2.0.0-a",
+    "nadena.dev.ndmf": ">=1.15.1 <2.0.0-a",
+    "com.triturbo.blendshare": ">=1.0.4 <2.0.0-a"
   }
 }

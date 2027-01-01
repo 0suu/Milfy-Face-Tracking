@@ -1,114 +1,67 @@
-# Milfy Face Tracking
+# Milfy Face Tracking 2.0
 
-未改変の Milfy を VRCFaceTracking に対応させる、Milfy 専用の Modular Avatar プレハブです。
+Milfy v1.5.0の顔をVRChatのネイティブフェイストラッキングで動かします。Unity 2022.3、Avatars SDK 3.10.7以上、Modular Avatar、NDMF、BlendShareを使用します。
 
-## 対応条件
+## 導入
 
-- Unity 2022.3
-- VRChat Avatars SDK 3.8.2 以上、4.0.0 未満
-- Modular Avatar 1.13.4 以上、2.0.0 未満
-- BlendShare 1.0.3 以上、2.0.0 未満
-- VRCFT - Jerry's Templates **7.0.5**
-- 未改変の Milfy
-  - 顔の SkinnedMeshRenderer 名が `Body`
-  - 元の FBX と `Body` の頂点構成が変更されていないこと
+1. VCCに[Milfy FT](https://suu31.net/vpm/)、[Modular Avatar](https://modular-avatar.nadena.dev/ja/docs/intro)、[BlendShare](https://tr1turbo.github.io/BlendShare/)のリポジトリを登録します。プロジェクトにMilfy Face Trackingを追加し、未改変のMilfyをHierarchyに置きます。
+2. アバターのルートを選び、`Tools/Milfy Face Tracking/Setup` を開きます。
+3. 「複製してセットアップ」を押します。同じ位置に `_FT` 付きの複製ができます。見た目を確認するときはHierarchyで元のアバターを非表示にします。生成したMeshは `Assets/suu_MilfyFT/Generated` に保存されます。元のアバターとFBXはそのままです。Undoで複製を取り消しても生成Meshは残ります。生成先フォルダーは再セットアップでも使います。
+4. 複製側のVRC Avatar DescriptorでFace TrackingとEye Lookを確認し、シーンを保存します。公開済みのアバターを複製した場合は、アップロード先のBlueprint IDも確認してください。VRChatのネイティブ入力に対応する機器・アプリを有効にして、Build & Testで確認してください。
 
-Jerry's Templates は互換性を保証するため 7.0.5 に固定しています。VRCFaceTracking 本体は PC 側で別途セットアップしてください。
+## Face Tracking メニュー
 
-現在の動作確認環境は VRChat Avatars SDK 3.10.4、Modular Avatar 1.18.1、BlendShare 1.0.3、Jerry's Templates 7.0.5 です。依存範囲内の全バージョンを個別に検証したものではありません。
+初期設定は「Full」です。「Voice Lip Sync」（音声リップシンク）と「Expression Lock」（手の表情の抑制）はどちらもオンです。各設定は保存・同期されます。選択中のモードをもう一度押すと追跡が止まります。
 
-## 導入方法
+| モード | 追跡範囲 | Expression Lock がオンのときに手で動かせる表情 |
+| --- | --- | --- |
+| Full | 顔全体 | しいたけやハイライトなどの装飾 |
+| Eyes Only | 目のみ | 口・眉・装飾など |
+| Off | 追跡停止 | すべて |
 
-1. VCC に [BlendShare のVPMリポジトリ](https://Tr1turbo.github.io/BlendShare/index.json)を追加します。
-2. VCC からこのパッケージをプロジェクトへ追加します。BlendShare と Jerry's Templates 7.0.5 も依存関係として導入されます。
-3. Unity上部メニューの `Tools/suu_MifyFT/setup` を開きます。
-4. Hierarchy上の未セットアップMilfyをウィンドウへドラッグ＆ドロップします。
-5. `複製を作成してセットアップ` を押します。
-6. `_FT` が付いた複製側をNDMF Previewまたはアバタービルドで確認します。
+口の追跡がないときは「Eyes Only」を選びます。手でウィンクや笑顔を作りながら顔トラも使うときは「Expression Lock」をオフにします。追跡範囲や音声リップシンクの設定は変わりません。手の表情と追跡が重なって目や口が動きすぎるときはオンに戻してください。
 
-元のGameObjectとFBXは変更されません。Hierarchy上に `_FT` 付きの複製を作り、`Assets/suu_MilfyFT/Generated` にFT用Meshアセットを生成して複製側の `Body` だけへ割り当てます。複製側には `Milfy_FT.prefab` も自動で追加されます。
+「Full」と「Eyes Only」では目の入力があれば実際の視線を追い、入力がないときは自動視線に戻ります。自動瞬きを防ぐため、目の入力がない間はまぶたのセットを無効にします。「Off」にすると顔の追跡と自動の目の動きが止まります。
 
-セットアップ画面の `口を開いたときにMilfyの既定口を弱める` は、標準の既定口（`mouth_Λ = 70`、`mouth_narrow = 45`）を検出した場合だけ使用でき、初期状態で有効になります。不要な場合はオフにできます。既定の `mouth_*` がない場合やカスタム口を検出した場合は、音声リップシンクとの正しい併用を保証できないため使用できません。
+セットアップ済みのメニュー名は自動で変わりません。以前の2.0開発版で生成したアバターに新しいメニューや舌の補正を追加するには、未導入のMilfyから再セットアップしてください。
 
-有効時は、非ゼロの `mouth_*` BlendShapeを取得し、`wide` と `narrow` を除いてJawOpenに比例して0へ補間します。`Visemes Enabled` がオンの音声リップシンク中は `Viseme` を優先して既定口を0にするため、Face Tracking側の補償で通常のリップシンクが上書きされません。無効時は補償用Controller、AnimationClip、Modular Avatarコンポーネントを生成しません。新しいExpression Parameterや同期bitも追加しません。
+## 設定と制限
 
-手動導入する場合も、BlendShareの `Create Meshes` で別Meshアセットを生成し、複製したMilfyへ割り当ててください。`Apply BlendShapes` は元のFBXを直接更新するため、原本を残す運用では使用しないでください。
+- SDKの `Use All Tracking Keys` と音声用の `Viseme Blend Shape Face Tracking` を使用します。口トラと音声の重なりを弱めるため `Dampen Visemes` を有効にしています。強さはAvatar Descriptorの `Dampen Amount` で調整できます。「Full」では、舌を出していないときも口を開くほど音声口形と `LipFunnel` の上限を下げ、全開時は0にします。「Eyes Only」や「Off」で手の口形と音声が重なる場合は、メニューの「Voice Lip Sync」をオフにしてください。入力機器が口の値を送信していると、「Eyes Only」や「Off」でもSDKの音声抑制が働く可能性があります。
+- 口を丸めるほど、唇のすぼめが重なっても上唇が折れないようにすぼめの上限を下げます。音声の「う」は、すぼめの強さに応じて最大で半分まで抑えます。あごの開きによる制限が強ければそちらを優先します。ほかの音声口形にはすぼめの補正をかけません。
+- 標準のBodyと配布データの45形状を使用します。眉は左右別の形状を使い、共通の `BrowInnerUp` は重複防止のため駆動しません。目の見開きと瞳の縮小は連動します。
+- [ネイティブの視線入力](https://docs.vrchat.com/docs/vrchat-202642p1)はEye Lookの最大角度に応じて動きます。Milfy標準の角度一式を使っている場合のみ、ビルド時に左右32度、上27度、下24度に広げます。自動視線も同じ範囲を使います。角度や左右連動を個別に調整してある場合はその設定を保ちます。
+- まぶたを75%以上閉じると、その目の上下視線に伴うまぶたの動きが徐々に弱まり、完全に閉じると0になります。閉眼補正は眼球の回転には影響しません。
+- 口を横に引く入力は左右の標準形状 `mouth_wide_L`・`mouth_wide_R` を最大60%で動かします。口角を下げる入力だけが `MouthSadLeft`・`MouthSadRight` を動かします。
+- 「Expression Lock」がオンのとき、追跡する部位に限り、手の表情で動く形状を中立にします。「Full」では、無表情のときにビルド時にBodyに設定した `mouth_Λ` などの口形を保ちます。開口や笑顔、舌出し、音声リップシンクの動きに合わせて、入力5%から50%までの間で元の口形を徐々に弱めます。音声リップシンクがオフのときは音声を無視します。口幅、八重歯、よだれはこの補正の対象外です。抑制をオフにすると、元の口形を弱める処理も止まり、元の表情アニメーションが有効になります。抑制がオンのときは「Full」と「Eyes Only」でAFKアニメーションによる閉眼も抑えます。独自の形状名や追加の顔ボーンを使う場合は対象外です。
+- メニューの配置は複製側の `Milfy FT` にあるMA Menu Installerで変更できます。自動生成したBlendshapes Set名とパラメーター名は変更しないでください。
+- Avatar Optimizerは任意です。併用する場合はネイティブ顔トラに対応する[1.9.21以降](https://vpm.anatawa12.com/avatar-optimizer/en/docs/changelog/)を使用してください。
 
-`OSCmooth` を別途導入する必要はありません。眼球回転用に生成済みの24アニメーションをこのパッケージへ収録しています。
+## 舌の動き
 
-セットアップウィンドウは、未改変Milfyの `Body` を検証してから、配布BlendShareデータの41個のFT用BlendShapeを持つ別Meshアセットを生成します。元FBXと頂点構成が違う場合は処理を開始しません。
+「Full」でのみ有効です。舌出しの最初の10%は無視します。待機時は `TongueOut` 形状の25%を使い、舌先を約2.7mm引きます。舌を出す途中だけ標準の `tongue_position_up` と `tongue_angle_up` で下唇を越えます。
 
-## 目の見開き（1.2.0以降）
+舌を出すときは、あごの開きから閉口分を引いた値が15%までは口を閉じ気味に保ちます（`tongue_1`）。そこから45%で通常の舌出し（`tongue_2`）、100%で全開（`tongue_3`）になるよう、滑らかにつなぎます。標準形状には唇や歯の動きも含まれるため、舌を出すほどあごの入力を弱め、下唇を引き下げる動きにも上限を設けます。
 
-`EyeWideLeft/Right` により、見開きに合わせて瞳孔・黒目・星型を含むハイライトが連続して縮小します。Jerry 7.0.5のまぶた入力を使い、追跡停止時は0へ戻ります。縮瞳は見開きと一体で、実測瞳孔入力とは連動しません。
+舌出しの形に合わせて、口角の横への広がりを徐々に抑え、舌先を上げる量も調整します。舌の幅と長さは変えません。この補正は標準の舌出し3種類を使用する設定にビルド時に追加され、元のメッシュと手の表情には影響しません。
 
-### 1.1.xからの更新
+口を丸める動きが唇を引き込む分だけ、唇のすぼめと音声リップシンクの上限を下げます。舌出し10～45%で発声時の口形と唇のすぼめの上限を下げ、45%以上で0にします。口とあごの横移動、あごの前進は舌出し75%以上で最大35%に抑えます。
 
-以前生成したMeshはパッケージ更新だけでは変わりません。
+舌先が唇を通るまでは方向入力を抑え、舌出し70～100%で左右・上下の曲げを徐々に反映します。舌を上下左右に動かすには、機器と送信アプリから[対応する入力](https://creators.vrchat.com/avatars/face-tracking/osc/#tracking-key-order)が必要です。[Quest Proの標準入力](https://docs.vrcft.io/docs/tutorial-avatars/tutorial-avatars-extras/compatibility/meta-movement)に上下左右はなく、舌出しは `TONGUE_OUT` が送信される環境で動きます。以前生成したMeshと設定には自動反映されないので、未導入のMilfyから再セットアップしてください。
 
-1. Play Modeを停止し、Hierarchy上のセットアップ済みアバタールートを選択します。
-2. `Tools/suu_MifyFT/Update selected FT mesh to 1.2.0` を実行します。
-3. 表情を確認してSceneを保存し、再ビルド・アップロードします。
+## 1.xからの移行
 
-元Meshを残して複製し、EyeWideだけを追加・置換します。他の形状と設定値は保持し、Undoで割当を戻せます（生成Meshは残ります）。Prefab Modeでは実行できません。新規導入は通常のsetupを使用します。
+2.0は1.xと互換性がありません。1.xを使うプロジェクトは更新前にバックアップしてください。未導入のMilfyからセットアップし直します。既存の設定済みアバターは自動変換されません。
 
-[frameeyeosc](https://github.com/sasaken1102r/frameeyeosc) はVRCFaceTrackingのLiveLinkまたはFrameEyeOSCモジュール経由で接続してください。ETVRモードでは見開きが伝わりません。
+2.0ではJerry's Templates、OSCmooth、従来のFT/v2パラメーターは不要です。旧Milfy FTのPrefabや補償用Animator、旧モード制御を2.0のアバターに重ねないでください。
 
-## 追加6形状
+## クレジットとライセンス
 
-Jerry's Templates 7.0.5が標準では直接出力しない次の形状は、`Milfy_FT_ShapeAdapter.controller` でJerryの平滑化済みProxy値から駆動します。
+- [ミルフィ Milfy](https://booth.pm/ja/items/6571299) ©有坂みと（@Mito_Arisaka）
+- [BlendShare](https://github.com/Tr1turbo/BlendShare) by Triturbo
 
-- `BrowInnerUpLeft`
-- `BrowInnerUpRight`
-- `MouthSadLeft`
-- `MouthSadRight`
-- `MouthLowerDownLeft`
-- `MouthLowerDownRight`
+Milfy本体は付属しません。本パッケージに含まれるシェイプキーの差分データにも[Milfyの利用規約](https://drive.google.com/file/d/1YQ5MfqjJarzst3er1_DUrLo5Cv7Q8-FN/view?usp=sharing)が適用されます。商用利用の際は、上記のMilfyのクレジットを記載してください。
 
-Jerry 7.0.5には左右別の `MouthLowerDown` 入力がないため、`MouthLowerDownLeft` と `MouthLowerDownRight` は同じ値で動きます。左右を独立させるにはFT構成全体の変更が必要です。
+Milfy FTのコードとドキュメントには[MITライセンス](LICENSE.md)が適用されます。[第三者の権利表記](THIRD_PARTY_NOTICES.md)もご確認ください。
 
-`Milfy FT Shape Adapter` レイヤーが書き込むのは上記6形状と `EyeWideLeft/Right` の計8形状です。Milfyに元からある `BrowInnerUp` などのBlendShapeは変更・固定しません。既存表情とFT表情の競合や合成は、このパッケージより上位の表情制御レイヤーで調整してください。
-
-## 設定メニュー
-
-- `Gaze Sync`: 左右の視線方向だけを同期します。左右のまぶたは同期しないため、オンのままウィンクできます。
-- `Eye Smile Correction`: 笑顔と閉眼度に応じて `EyeClosedSquintCorrectiveLeft` / `Right` を補正します。初期状態はオフです。Jerry側も同じBlendShapeを使用するため、有効時はJerryの補正を上書きします。使用する場合は笑顔・目細め・瞬きの組み合わせを確認してください。
-- `Debug`: Jerry's Templates 7.0.5のVRCFT Debugメニューを開きます。
-
-まぶたを左右同期する `Blink Sync` はありません。Jerry標準の平滑化済み左右まぶた入力を独立したまま使用します。
-
-## パラメーター容量
-
-`FT/Debug` と、Milfy FTの41形状に存在しない次の入力の量子化パラメーターは Local Only に設定しています。
-
-- 瞳孔の拡縮
-- Lip Suck Upper / Lower
-- Mouth Upper Up Left / Right
-- Mouth Stretch Left / Right
-- Mouth Raiser Upper
-- Mouth Press
-- Mouth Tightener Left / Right
-- 舌の左右・上下・Roll
-
-これらはJerry's Templates内で、Milfy FTの生成Meshに存在しないBlendShapeだけを駆動する入力です。対応する41形状の同期は維持しています。
-
-Milfy v1.5.0の初期Expression Parameters（99 bits）と合成した場合は **234 / 256 bits** です。対応形状の `TongueOut` は別パラメーターのためリモート同期を維持します。
-
-## 注意事項
-
-- `Body` の名前や階層、Unified Expressions の BlendShape 名を変更した Milfy は対象外です。
-- `Apply BlendShapes` は元のMilfy FBXを更新するため、このパッケージの標準導入では使用しません。
-- Jerry's Templates のバージョンを手動で変更すると、アニメーションやパラメーター構成が一致しなくなる可能性があります。
-- 眼球回転用アニメーションは Jerry's Templates 7.0.5 のコントローラーから GUID 参照されます。`.meta` を削除・再生成しないでください。
-
-## クレジット
-
-Face tracking blendshapes are animated by [Adjerry91’s Face Tracking Templates](https://github.com/ADJERRY91/VRCFACETRACKING-TEMPLATES).
-
-BlendShapeの追加には [Triturbo/BlendShare](https://github.com/Tr1turbo/BlendShare) を使用します。
-
-第三者制作物については [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
-
-## ライセンス
-
-Milfy Face Tracking は MIT License で提供します。詳細は [LICENSE.md](LICENSE.md) を参照してください。
+[VRChatのFace Tracking仕様](https://creators.vrchat.com/avatars/face-tracking/) ・ [v1.2.0の権利表記](https://github.com/0suu/Milfy-Face-Tracking/blob/1.2.0/Packages/jp.suu.milfy-ft/THIRD_PARTY_NOTICES.md)
