@@ -103,24 +103,43 @@ namespace Suu.MilfyFT.Editor
             {
                 name = NativeFace.Mode, type = AnimatorControllerParameterType.Int, defaultInt = NativeFace.Full
             });
-            fx.SetParameter(NativeFace.Voice, new AnimatorControllerParameter
+            foreach (string parameter in new[] { NativeFace.Voice, NativeFace.SuppressExpressions })
             {
-                name = NativeFace.Voice, type = AnimatorControllerParameterType.Bool, defaultBool = true
-            });
+                fx.SetParameter(parameter, new AnimatorControllerParameter
+                {
+                    name = parameter, type = AnimatorControllerParameterType.Bool, defaultBool = true
+                });
+            }
             var mouthMask = hasRestPose ? RestingMouth(fx, mouth, avatar) : Mask(fx, mouth);
             fx.SetParameter(EyeInput, new AnimatorControllerParameter { name = EyeInput, type = AnimatorControllerParameterType.Bool });
             var modes = fx.AddLayer(LayerPriority.Default, "Milfy FT Mode").StateMachine;
-            // When a selected toggle is pressed again, VRChat writes zero. Treat it like Off.
+            // Changing gesture masks must not restart eye tracking or the native blendshape sets.
+            var masks = fx.AddLayer(LayerPriority.Default, "Milfy FT Gesture Masks").StateMachine;
+            var suppress = Flag(NativeFace.SuppressExpressions, true);
             foreach (int mode in new[] { NativeFace.Full, NativeFace.EyesOnly })
-            foreach (bool input in new[] { false, true })
             {
-                var state = State(modes, (mode == NativeFace.Full ? "Full" : "Eyes") + (input ? "" : " (no eye data)"),
-                    Mode(AnimatorConditionMode.Equals, mode), Flag(EyeInput, input));
-                Tracking(state, eyeMask, mouthMask, true, mode == NativeFace.Full, input);
+                bool full = mode == NativeFace.Full;
+                string name = full ? "Full" : "Eyes";
+                var selected = Mode(AnimatorConditionMode.Equals, mode);
+                SetMasks(State(masks, name, selected, suppress), true, full);
+                foreach (bool input in new[] { false, true })
+                {
+                    var state = State(modes, name + (input ? "" : " (no eye data)"), selected, Flag(EyeInput, input));
+                    Tracking(state, true, full, input);
+                }
             }
-            var off = State(modes, "Off", Mode(AnimatorConditionMode.NotEqual, NativeFace.Full),
-                Mode(AnimatorConditionMode.NotEqual, NativeFace.EyesOnly));
-            Tracking(off, eyeMask, mouthMask, false, false, false);
+            // Pressing a selected toggle again writes zero. Treat that like Off.
+            var notFull = Mode(AnimatorConditionMode.NotEqual, NativeFace.Full);
+            var notEyes = Mode(AnimatorConditionMode.NotEqual, NativeFace.EyesOnly);
+            Tracking(State(modes, "Off", notFull, notEyes), false, false, false);
+            SetMasks(State(masks, "Off", notFull, notEyes, suppress), false, false);
+            SetMasks(State(masks, "Allow expressions", Flag(NativeFace.SuppressExpressions, false)), false, false);
+
+            void SetMasks(VirtualState state, bool maskEyes, bool maskMouth)
+            {
+                LayerWeight(state, eyeMask, maskEyes);
+                LayerWeight(state, mouthMask, maskMouth);
+            }
 
             var voice = fx.AddLayer(LayerPriority.Default, NativeFace.VoiceSet).StateMachine;
             foreach (bool enabled in new[] { true, false })
@@ -286,25 +305,23 @@ namespace Suu.MilfyFT.Editor
             return state;
         }
 
-        private static void Tracking(VirtualState state, VirtualLayer eyes, VirtualLayer mouth, bool active, bool full, bool eyeInput)
+        private static void Tracking(VirtualState state, bool active, bool full, bool eyeInput)
         {
             SetWeights(state, WeightFor(NativeFace.EyesSet, eyeInput), WeightFor(NativeFace.FaceSet, full));
             var tracking = ScriptableObject.CreateInstance<VRCAnimatorTrackingControl>();
             tracking.trackingEyes = active ? VRC_AnimatorTrackingControl.TrackingType.Tracking
                                            : VRC_AnimatorTrackingControl.TrackingType.Animation;
             state.Behaviours = state.Behaviours.Add(tracking);
-            LayerWeight(eyes, active);
-            LayerWeight(mouth, full);
+        }
 
-            void LayerWeight(VirtualLayer layer, bool enabled)
-            {
-                var control = ScriptableObject.CreateInstance<VRCAnimatorLayerControl>();
-                control.playable = VRC_AnimatorLayerControl.BlendableLayer.FX;
-                control.layer = layer.VirtualLayerIndex;
-                control.goalWeight = enabled ? 1 : 0;
-                control.blendDuration = 0;
-                state.Behaviours = state.Behaviours.Add(control);
-            }
+        private static void LayerWeight(VirtualState state, VirtualLayer layer, bool enabled)
+        {
+            var control = ScriptableObject.CreateInstance<VRCAnimatorLayerControl>();
+            control.playable = VRC_AnimatorLayerControl.BlendableLayer.FX;
+            control.layer = layer.VirtualLayerIndex;
+            control.goalWeight = enabled ? 1 : 0;
+            control.blendDuration = 0;
+            state.Behaviours = state.Behaviours.Add(control);
         }
 
         private static Weight.BlendSet WeightFor(string name, bool enabled) => new Weight.BlendSet

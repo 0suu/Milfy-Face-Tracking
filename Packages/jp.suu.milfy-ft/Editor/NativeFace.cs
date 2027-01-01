@@ -17,6 +17,7 @@ namespace Suu.MilfyFT.Editor
         internal const string Mode = "MilfyFT/Mode";
         internal const int Full = 1, EyesOnly = 2, Off = 3;
         internal const string Voice = "MilfyFT/Voice";
+        internal const string SuppressExpressions = "MilfyFT/SuppressExpressions";
         internal const string EyesSet = "Milfy FT Eyes";
         internal const string FaceSet = "Milfy FT Full";
         internal const string VoiceSet = "Milfy FT Voice";

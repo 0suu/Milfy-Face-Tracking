@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using nadena.dev.modular_avatar.core;
 using nadena.dev.ndmf.animator;
 using NUnit.Framework;
 using Suu.MilfyFT.Editor;
@@ -8,6 +9,7 @@ using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Avatars.ScriptableObjects;
 using VRC.SDKBase;
 using Object = UnityEngine.Object;
 using Avatar = VRC.SDK3.Avatars.Components.VRCAvatarDescriptor;
@@ -495,11 +497,30 @@ namespace Suu.MilfyFT.Tests
         }
 
         [Test]
-        public void AllModesWithAndWithoutEyeDataAndVoice()
+        public void SetupAddsSavedExpressionSuppressionToggleEnabledByDefault()
+        {
+            MilfyFtSetupService.InstallMenu(avatar.transform);
+            var menu = avatar.GetComponentInChildren<ModularAvatarParameters>();
+            var parameter = menu.parameters.Single(p => p.nameOrPrefix == NativeFace.SuppressExpressions);
+            Assert.AreEqual(ParameterSyncType.Bool, parameter.syncType);
+            Assert.IsFalse(parameter.localOnly);
+            Assert.IsTrue(parameter.saved && parameter.hasExplicitDefaultValue);
+            Assert.AreEqual(1, parameter.defaultValue);
+            var toggle = menu.transform.Find("表情変更を抑制").GetComponent<ModularAvatarMenuItem>();
+            Assert.IsFalse(toggle.automaticValue);
+            Assert.AreEqual(VRCExpressionsMenu.Control.ControlType.Toggle, toggle.Control.type);
+            Assert.AreEqual(parameter.nameOrPrefix, toggle.Control.parameter.name);
+            Assert.AreEqual(1, toggle.Control.value);
+        }
+
+        [Test]
+        public void AllModesWithAndWithoutEyeDataVoiceAndExpressionSuppression()
         {
             NativeFacePlugin.Install(fx, new[] { fx }, avatar);
             Assert.AreEqual(AnimatorControllerParameterType.Int, fx.Parameters[NativeFace.Mode].type);
             Assert.AreEqual(AnimatorControllerParameterType.Bool, fx.Parameters[NativeFace.Voice].type);
+            Assert.AreEqual(AnimatorControllerParameterType.Bool, fx.Parameters[NativeFace.SuppressExpressions].type);
+            Assert.IsTrue(fx.Parameters[NativeFace.SuppressExpressions].defaultBool);
             Assert.IsTrue(fx.AllReachableNodes().OfType<VirtualState>().All(s => s.WriteDefaultValues),
                 "Mixing Write Defaults leaves partial gesture values on Milfy after releasing the hand.");
             foreach (var t in fx.Layers.SelectMany(l => l.StateMachine.AnyStateTransitions))
@@ -511,6 +532,7 @@ namespace Suu.MilfyFT.Tests
             foreach (int mode in new[] { 0, 1, 2, 3 })
             foreach (bool input in new[] { false, true })
             foreach (bool voice in new[] { false, true })
+            foreach (bool suppress in new[] { false, true })
             {
                 bool Match(AnimatorCondition c)
                 {
@@ -520,8 +542,13 @@ namespace Suu.MilfyFT.Tests
                         return c.mode == AnimatorConditionMode.Equals ? mode == c.threshold : mode != c.threshold;
                     }
                     Assert.That(c.mode, Is.EqualTo(AnimatorConditionMode.If).Or.EqualTo(AnimatorConditionMode.IfNot));
-                    Assert.That(c.parameter, Is.EqualTo("UserEyeTracking").Or.EqualTo(NativeFace.Voice));
-                    var flag = c.parameter == "UserEyeTracking" ? input : voice;
+                    bool flag = c.parameter switch
+                    {
+                        "UserEyeTracking" => input,
+                        NativeFace.Voice => voice,
+                        NativeFace.SuppressExpressions => suppress,
+                        _ => throw new AssertionException("Unexpected condition " + c.parameter)
+                    };
                     return c.mode == AnimatorConditionMode.If ? flag : !flag;
                 }
                 VirtualState Current(string layer) => fx.Layers.Single(l => l.Name == layer).StateMachine
@@ -549,10 +576,13 @@ namespace Suu.MilfyFT.Tests
                 Assert.AreEqual(active && input ? 1 : 0, sets[NativeFace.EyesSet]);
                 Assert.AreEqual(mode == 1 ? 1 : 0, sets[NativeFace.FaceSet]);
                 Assert.AreEqual(voice ? 1 : 0, sets[NativeFace.VoiceSet]);
-                var weights = state.Behaviours.OfType<VRCAnimatorLayerControl>()
+                Assert.IsEmpty(state.Behaviours.OfType<VRCAnimatorLayerControl>());
+                var masks = Current("Milfy FT Gesture Masks");
+                Assert.IsTrue(masks.Behaviours.All(b => b is VRCAnimatorLayerControl));
+                var weights = masks.Behaviours.Cast<VRCAnimatorLayerControl>()
                     .ToDictionary(c => fx.Layers.Single(l => l.VirtualLayerIndex == c.layer).Name, c => c.goalWeight);
-                Assert.AreEqual(active ? 1 : 0, weights["Milfy FT Eye Mask"]);
-                Assert.AreEqual(mode == 1 ? 1 : 0, weights["Milfy FT Mouth Mask"]);
+                Assert.AreEqual(active && suppress ? 1 : 0, weights["Milfy FT Eye Mask"]);
+                Assert.AreEqual(mode == 1 && suppress ? 1 : 0, weights["Milfy FT Mouth Mask"]);
             }
         }
     }

@@ -174,15 +174,19 @@ namespace Suu.MilfyFT.Editor
                 representation = ParameterRepresentation.Unsigned, saved = true,
                 defaultValue = NativeFace.Full, hasExplicitDefaultValue = true
             });
-            parameters.parameters.Add(new ParameterConfig
+            foreach (string parameter in new[] { NativeFace.Voice, NativeFace.SuppressExpressions })
             {
-                nameOrPrefix = NativeFace.Voice, syncType = ParameterSyncType.Bool, saved = true,
-                defaultValue = 1, hasExplicitDefaultValue = true
-            });
+                parameters.parameters.Add(new ParameterConfig
+                {
+                    nameOrPrefix = parameter, syncType = ParameterSyncType.Bool, saved = true,
+                    defaultValue = 1, hasExplicitDefaultValue = true
+                });
+            }
             Toggle("フル", NativeFace.Mode, NativeFace.Full);
             Toggle("目のみ", NativeFace.Mode, NativeFace.EyesOnly);
             Toggle("オフ", NativeFace.Mode, NativeFace.Off);
             Toggle("音声リップシンク", NativeFace.Voice, 1);
+            Toggle("表情変更を抑制", NativeFace.SuppressExpressions, 1);
             Undo.RegisterCreatedObjectUndo(menu, "Add Milfy FT menu");
 
             void Toggle(string label, string parameter, int value)
